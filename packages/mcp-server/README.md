@@ -2,6 +2,10 @@
 
 Read-only [AllTick](https://alltick.co/) market data and integration assistance over local MCP stdio. Requires Node.js 22.4.0 or newer. The package includes the shared client and API specification.
 
+Before publication run `npm ci && npm run build:release` from the repository root. Use `node` as the client command with the absolute path of `packages/mcp-server/dist/index.js` as its only argument. Keep credentials in your environment.
+
+The following npx commands and init entries require the published npm package.
+
 ~~~sh
 npx -y alltick-mcp-server --help
 npx -y alltick-mcp-server init --client cursor --dry-run

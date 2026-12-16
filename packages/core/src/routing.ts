@@ -12,5 +12,20 @@ export function resolveSymbol(input: string) {
   const stock =
     code.includes('.') && spec.routing.suffixes.includes(suffix) && !spec.routing.cfd.includes(code)
   const market = stock ? 'stock' : 'other'
-  return { code, market, ...spec.routes[market], equity: stock && !spec.routing.indices.includes(code) }
+  const known =
+    stock ||
+    spec.routing.cfd.includes(code) ||
+    aliases.has(upper) ||
+    Object.values(spec.aliases).includes(code)
+  const note =
+    code === 'SPX500'
+      ? spec.routing.ambiguities.SPX500
+      : 'Inferred route only. Verify the code in the instrument catalog.'
+  return {
+    code,
+    market,
+    ...spec.routes[market],
+    equity: stock && !spec.routing.indices.includes(code),
+    ...(known ? { confidence: 'recognized' } : { confidence: 'inferred', note }),
+  }
 }

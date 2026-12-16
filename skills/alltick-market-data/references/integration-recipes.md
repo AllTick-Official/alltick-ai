@@ -48,9 +48,18 @@ async def trade():
     except Exception:
         pass
     raise RuntimeError("No trade received")
+
+if __name__ == "__main__":
+    try:
+        print("Quote rows", len(quote()))
+        print("Trade received", asyncio.run(trade()) is not None)
+    except Exception:
+        raise SystemExit("Market data unavailable") from None
 ~~~
 
 ## TypeScript / Node 22.4+
+
+Save as example.mts. Run with a TypeScript runner or use node --experimental-strip-types example.mts on Node 22.6+.
 
 ~~~ts
 const key = process.env.ALLTICK_API_KEY
@@ -90,6 +99,14 @@ function trade() {
     }
   })
 }
+
+try {
+  console.log("Quote rows", (await quote()).length)
+  console.log("Trade received", (await trade()) != null)
+} catch {
+  console.error("Market data unavailable")
+  process.exitCode = 1
+}
 ~~~
 
 ## Go
@@ -97,7 +114,7 @@ function trade() {
 Use github.com/gorilla/websocket. Return generic failures to callers and keep raw network errors private.
 
 ~~~go
-package feed
+package main
 
 import (
  "bytes"
@@ -105,6 +122,7 @@ import (
  "encoding/hex"
  "encoding/json"
  "errors"
+ "fmt"
  "net/http"
  "net/url"
  "os"
@@ -153,5 +171,12 @@ func Trade() (json.RawMessage,error) {
   if ws.ReadJSON(&msg)!=nil || (msg.Cmd==22005 && msg.Ret!=200) { return nil,failed }
   if msg.Cmd==22998 { return msg.Data,nil }
  }
+}
+
+func main() {
+ if _, err := Quote(); err != nil { fmt.Println("Quote unavailable"); return }
+ fmt.Println("Quote received")
+ if _, err := Trade(); err != nil { fmt.Println("Trade unavailable"); return }
+ fmt.Println("Trade received")
 }
 ~~~

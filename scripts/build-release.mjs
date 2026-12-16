@@ -1,5 +1,16 @@
+import { tmpdir } from 'node:os'
+import { resolve, dirname, join } from 'node:path'
 import { build } from 'esbuild'
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  mkdtempSync,
+  utimesSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 const pkg = JSON.parse(readFileSync('packages/mcp-server/package.json'))
@@ -26,23 +37,34 @@ mkdirSync('dist', { recursive: true })
 execFileSync(process.execPath, ['scripts/generate-artifacts.mjs', '--dist-only'])
 const zip = name + '.zip'
 rmSync('dist/' + zip, { force: true })
-execFileSync(
-  'zip',
-  [
-    '-q',
-    '-X',
-    '../dist/' + zip,
-    ...[
-      'SKILL.md',
-      'CHANGELOG.md',
-      'scripts/alltick.mjs',
-      ...['rest-api', 'symbols-and-routing', 'plans-and-limits', 'websocket', 'integration-recipes'].map(
-        (n) => 'references/' + n + '.md',
-      ),
-    ].map((file) => name + '/' + file),
-  ],
-  { cwd: 'skills' },
-)
+const files = [
+  'SKILL.md',
+  'CHANGELOG.md',
+  'scripts/alltick.mjs',
+  ...['rest-api', 'symbols-and-routing', 'plans-and-limits', 'websocket', 'integration-recipes'].map(
+    (n) => 'references/' + n + '.md',
+  ),
+]
+  .map((file) => name + '/' + file)
+  .sort()
+// 在临时目录统一权限和时间，保留工作区源文件的时间戳。
+const stage = mkdtempSync(join(tmpdir(), 'alltick-release-'))
+const fixed = new Date('2026-01-01T00:00:00Z')
+try {
+  for (const file of files) {
+    const target = join(stage, file)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(join('skills', file), target)
+    chmodSync(target, file.endsWith('.mjs') ? 0o755 : 0o644)
+    utimesSync(target, fixed, fixed)
+  }
+  execFileSync('zip', ['-qX', resolve('dist', zip), ...files], {
+    cwd: stage,
+    env: { PATH: process.env.PATH, TZ: 'UTC', LC_ALL: 'C' },
+  })
+} finally {
+  rmSync(stage, { recursive: true, force: true })
+}
 const sha256 = createHash('sha256')
   .update(readFileSync('dist/' + zip))
   .digest('hex')

@@ -32,7 +32,10 @@ var alltick_api_default = {
       "399001.SZ"
     ],
     cfd: ["US30", "US500", "NAS100", "HK50", "UK100", "GER40", "JP225"],
-    rule: "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog."
+    rule: "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog.",
+    ambiguities: {
+      SPX500: "Use .SPX.US for the S&P 500 cash index or US500 for the CFD. Confirm the intended market before requesting data."
+    }
   },
   aliases: {
     \u817E\u8BAF: "700.HK",
@@ -83,7 +86,10 @@ var alltick_api_default = {
     streamSeconds: 30,
     maxEvents: 100,
     symbols: 20,
-    plans: "Entitlements, subscription counts, delays and request rates vary by account. Check the active plan in your dashboard. Only the bar limits are upstream bounds here. Other numeric limits are local safeguards per process."
+    plans: "Trading status allows one request per minute across exchanges. Bar limits are upstream bounds. Page, size, stream and symbol caps are local safeguards. Coordinate quotas across processes and check your account for plan-specific limits.",
+    haltPaceMs: 6e4,
+    haltMaxPage: 1e4,
+    haltMaxSize: 100
   },
   endpoints: {
     quote: {
@@ -103,9 +109,9 @@ var alltick_api_default = {
     "batch-kline": {
       method: "POST",
       path: "/{market}/v1/batch-kline",
-      input: "data_list",
+      input: "symbol_list",
       result: "kline_list",
-      description: "Latest two bars per symbol and interval"
+      description: "Latest two bars per symbol and interval. Use symbol_list for v1. The stock endpoint also accepted data_list in a live comparison"
     },
     depth: {
       method: "POST",
@@ -126,7 +132,7 @@ var alltick_api_default = {
       path: "/v1/trading-status/{exchange}/{page}/{size}",
       input: "path",
       result: "data",
-      description: "Trading halts. Check success, totalCount and data. Trace may be absent."
+      description: "Trading halts. Check success, totalCount and data. Trace may be absent"
     }
   },
   errors: {
@@ -137,7 +143,14 @@ var alltick_api_default = {
     "405": "Check HTTP method. Quote requires POST.",
     "429": "Pause requests and check plan rate limits.",
     "500": "Upstream error. Retry later with bounded backoff.",
-    "503": "Service unavailable. Retry later."
+    "503": "Service unavailable. Retry later.",
+    "402": "Query invalid. URL-encode the GET query JSON once.",
+    "600": "Code invalid. Check the instrument code and market prefix.",
+    "601": "Body empty. Send a complete POST JSON envelope with trace and data.",
+    "603": "Token level not enough. Reduce the number of instruments or bars to your plan limits.",
+    "604": "Code unauthorized. Check the entitlement for this specific instrument.",
+    "605": "Too many requests. Slow down HTTP calls to match plan rate limits.",
+    "606": "Too many requests and connection will be closed. Check WebSocket connection limits and space requests at least three seconds apart."
   },
   ws: {
     heartbeatSeconds: 10,
@@ -179,8 +192,8 @@ var alltick_api_default = {
       adjust_type: 0
     },
     path: "/v1/trading-status/nasdaq/1/2",
-    data_list: {
-      data_list: [
+    "batch-kline": {
+      symbol_list: [
         {
           code: "AAPL.US",
           kline_type: 8,
@@ -190,6 +203,19 @@ var alltick_api_default = {
         }
       ]
     }
+  },
+  stockUnsupportedIntervals: [6, 7],
+  searchTerms: {
+    kline: ["k\u7EBF", "k-line", "k\u7EBF\u56FE", "\u8721\u70DB", "\u5386\u53F2\u884C\u60C5", "candlestick"],
+    "batch-kline": ["\u6279\u91CF", "\u6279\u91CFk\u7EBF", "batch kline"],
+    quote: ["\u884C\u60C5", "\u62A5\u4EF7", "\u6700\u65B0\u4EF7", "\u5B9E\u65F6", "quotes"],
+    halts: ["\u505C\u590D\u724C", "\u505C\u724C", "\u590D\u724C", "trading status", "suspension"],
+    depth: ["\u76D8\u53E3", "\u6DF1\u5EA6", "\u8BA2\u5355\u7C3F", "orderbook"],
+    "stock-info": ["\u80A1\u7968", "\u4E2A\u80A1", "\u80A1\u672C", "\u80A1\u7968\u8D44\u6599", "stock info"],
+    ws: ["\u5FC3\u8DF3", "\u63A8\u9001", "\u8BA2\u9605", "websocket"],
+    limits: ["\u9650\u6D41", "\u9650\u9891", "\u9891\u7387", "\u5957\u9910", "rate limit"],
+    errors: ["\u9519\u8BEF\u7801", "\u62A5\u9519", "\u8BCA\u65AD"],
+    routing: ["\u8DEF\u7531", "\u4EE3\u7801\u8868", "\u6807\u7684"]
   }
 };
 
@@ -201,9 +227,17 @@ function resolveSymbol(input) {
   if (!/^\.?[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(code) || code.length > 40)
     throw new Error("invalid_symbol");
   const suffix = code.split(".").at(-1);
-  const stock = code.includes(".") && alltick_api_default.routing.suffixes.includes(suffix) && !alltick_api_default.routing.cfd.includes(code);
-  const market2 = stock ? "stock" : "other";
-  return { code, market: market2, ...alltick_api_default.routes[market2], equity: stock && !alltick_api_default.routing.indices.includes(code) };
+  const stock2 = code.includes(".") && alltick_api_default.routing.suffixes.includes(suffix) && !alltick_api_default.routing.cfd.includes(code);
+  const market2 = stock2 ? "stock" : "other";
+  const known = stock2 || alltick_api_default.routing.cfd.includes(code) || aliases.has(upper) || Object.values(alltick_api_default.aliases).includes(code);
+  const note = code === "SPX500" ? alltick_api_default.routing.ambiguities.SPX500 : "Inferred route only. Verify the code in the instrument catalog.";
+  return {
+    code,
+    market: market2,
+    ...alltick_api_default.routes[market2],
+    equity: stock2 && !alltick_api_default.routing.indices.includes(code),
+    ...known ? { confidence: "recognized" } : { confidence: "inferred", note }
+  };
 }
 
 // packages/core/src/redaction.ts
@@ -211,22 +245,27 @@ function credential() {
   return process.env.ALLTICK_API_KEY?.trim() || process.env.ALLTICK_API_TOKEN?.trim();
 }
 var fields = new Set(
-  "code seq tick_time price volume turnover trade_direction bids asks kline_data kline_type timestamp open_price close_price high_price low_price board bps circulating_shares currency dividend_yield eps eps_ttm exchange hk_shares lot_size name_cn name_en name_hk symbol total_shares symbolName haltDate haltTime sourceExchange haltReason pauseThresholdPrice resumeDate resumeTime resumeDateTime publishDate".split(
+  "code seq tick_time price volume turnover trade_direction bids asks kline_data kline_type timestamp open_price close_price high_price low_price board bps circulating_shares currency dividend_yield eps eps_ttm exchange hk_shares lot_size name_cn name_en name_hk symbol total_shares symbolName haltDate haltTime haltDateTime haltPeriod sourceExchange haltReason pauseThresholdPrice resumeDate resumeTime resumeDateTime publishDate".split(
     " "
   )
 );
 function safeText(value) {
-  for (const key of [process.env.ALLTICK_API_KEY, process.env.ALLTICK_API_TOKEN]) {
-    if (key?.trim() && (value.toLowerCase().includes(key.trim().toLowerCase()) || value.toLowerCase().includes(encodeURIComponent(key.trim()).toLowerCase())))
-      return "[redacted]";
+  for (const raw of [process.env.ALLTICK_API_KEY, process.env.ALLTICK_API_TOKEN]) {
+    const key = raw?.trim();
+    if (!key) continue;
+    for (const secret of [key, encodeURIComponent(key)]) {
+      if (value === secret || key.length >= 8 && value.toLowerCase().includes(secret.toLowerCase()))
+        return "[redacted]";
+    }
   }
   return /(?:token|x-api-key|authorization)["'\s]*[:=]/i.test(value) ? "[redacted]" : value;
 }
-function sanitize(value) {
-  if (Array.isArray(value)) return value.map(sanitize);
+function sanitize(value, depth = 0) {
+  if (depth > 32) return "[depth-limit]";
+  if (Array.isArray(value)) return value.map((v) => sanitize(v, depth + 1));
   if (value && typeof value === "object")
     return Object.fromEntries(
-      Object.entries(value).filter(([k]) => fields.has(k)).map(([k, v]) => [k, sanitize(v)])
+      Object.entries(value).filter(([k]) => fields.has(k)).map(([k, v]) => [k, sanitize(v, depth + 1)])
     );
   return typeof value === "string" ? safeText(value) : value;
 }
@@ -239,30 +278,70 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 
 // packages/core/src/diagnose.ts
+function classify(status, message) {
+  switch (status) {
+    case 600:
+    case 604:
+      return "symbol";
+    case 603:
+      return "plan_limit";
+    case 401:
+    case 403:
+      return "authentication";
+    case 429:
+    case 605:
+    case 606:
+      return "rate_limit";
+    case 402:
+    case 601:
+      return "request";
+  }
+  if (/rate limit|too frequent|too many|频繁/i.test(message)) return "rate_limit";
+  if (/symbol|instrument|code invalid|code unauthorized|代码/i.test(message)) return "symbol";
+  if (/unauth|invalid token|api key/i.test(message)) return "authentication";
+  return "request";
+}
 function diagnose({
   httpStatus,
   ret,
   message = ""
 }) {
-  const status = httpStatus && httpStatus !== 200 ? httpStatus : ret;
-  const reason = status === 429 || /rate limit|too frequent|too many|频繁/i.test(message) ? "rate_limit" : /symbol|instrument|代码/i.test(message) ? "symbol" : status === 401 || status === 403 || /unauth|invalid token|api key/i.test(message) ? "authentication" : "request";
-  const advice = reason === "rate_limit" ? alltick_api_default.errors[429] : reason === "symbol" ? "Resolve the symbol and confirm its market and entitlement." : reason === "authentication" ? status === 403 ? alltick_api_default.errors[403] : alltick_api_default.errors[401] : alltick_api_default.errors[String(status)] ?? "Check the documented return code and contact support with a sanitized trace ID.";
+  const status = httpStatus && httpStatus !== 200 && !(httpStatus === 400 && ret && ret >= 600) ? httpStatus : ret;
+  const reason = classify(status, message);
+  const fallback = {
+    rate_limit: alltick_api_default.errors[429],
+    symbol: alltick_api_default.errors[600],
+    authentication: alltick_api_default.errors[401],
+    plan_limit: alltick_api_default.errors[603],
+    request: "Check the documented return code and contact support with a sanitized trace ID."
+  };
+  const advice = alltick_api_default.errors[String(status)] ?? fallback[reason];
   return { httpStatus, ret, reason, advice };
 }
 
 // packages/core/src/client.ts
 var queues = /* @__PURE__ */ new Map();
-async function paced(key, fn) {
+async function paced(key, halt, fn) {
   const id = createHash("sha256").update(key).digest("hex");
-  const result = (queues.get(id) ?? Promise.resolve()).then(fn);
-  const next = result.then(
-    () => void 0,
-    () => void 0
-  ).then(() => wait(alltick_api_default.limits.paceMs));
-  queues.set(id, next);
-  void next.then(() => {
-    if (queues.get(id) === next) queues.delete(id);
+  const send = () => enqueue(id, alltick_api_default.limits.paceMs, fn);
+  return halt ? enqueue(id + ":halts", alltick_api_default.limits.haltPaceMs, send) : send();
+}
+function enqueue(id, delay, fn) {
+  const result = (queues.get(id) ?? Promise.resolve(0)).then(async (until) => {
+    const remaining = until - performance.now();
+    if (remaining > 0) await wait(Math.ceil(remaining));
+    return fn();
   });
+  function cooldown() {
+    const until = performance.now() + delay;
+    const cleanup = setTimeout(() => {
+      if (queues.get(id) === next) queues.delete(id);
+    }, delay);
+    cleanup.unref();
+    return until;
+  }
+  const next = result.then(cooldown, cooldown);
+  queues.set(id, next);
   return result;
 }
 function integer(n, max = Number.MAX_SAFE_INTEGER, min = 1) {
@@ -295,10 +374,10 @@ async function request(name, req, items, key) {
   if (halt) {
     const exchange = req.exchange ?? "nasdaq";
     if (!alltick_api_default.exchanges.includes(exchange)) throw new Error("invalid_exchange");
-    path = path.replace("{exchange}", exchange).replace("{page}", String(integer(req.page ?? 1))).replace("{size}", String(integer(req.size ?? 10)));
+    path = path.replace("{exchange}", exchange).replace("{page}", String(integer(req.page ?? 1, alltick_api_default.limits.haltMaxPage))).replace("{size}", String(integer(req.size ?? 10, alltick_api_default.limits.haltMaxSize)));
   } else {
     path = path.replace("{market}", resolveSymbol(items[0].code).http);
-    const data = name === "kline" ? bar(items[0], req, false) : name === "batch-kline" ? { data_list: items.map((i) => bar(i, req, true)) } : { symbol_list: items.map(({ code }) => ({ code })) };
+    const data = name === "kline" ? bar(items[0], req, false) : name === "batch-kline" ? { [ep.input]: items.map((i) => bar(i, req, true)) } : { symbol_list: items.map(({ code }) => ({ code })) };
     body = JSON.stringify({ trace: randomUUID(), data });
   }
   const source = alltick_api_default.origin + path, url = new URL(source);
@@ -306,7 +385,7 @@ async function request(name, req, items, key) {
     url.searchParams.set("query", body);
     body = void 0;
   }
-  return paced(key, async () => {
+  return paced(key, halt, async () => {
     try {
       const response = await fetch(url, {
         method: ep.method,
@@ -369,7 +448,7 @@ async function market(name, req = {}) {
   }
   for (const group of groups.values()) {
     const result = await request(name, req, group, key);
-    if (group.length > 1 && "error" in result && "httpStatus" in result.error && [200, 400].includes(result.error.httpStatus ?? 0) && (result.error.reason === "symbol" || result.error.httpStatus === 400 && result.error.reason === "request")) {
+    if (group.length > 1 && "error" in result && "httpStatus" in result.error && [200, 400].includes(result.error.httpStatus ?? 0) && result.error.reason === "symbol") {
       for (const item of group)
         results.push({ symbol: item.code, ...await request(name, req, [item], key) });
     } else results.push(result);
@@ -378,19 +457,42 @@ async function market(name, req = {}) {
 }
 
 // packages/core/src/verify.ts
+var legacy = alltick_api_default.legacy.map((path) => path.split("/{")[0]);
+var stock = new RegExp("\\.(" + alltick_api_default.routing.suffixes.join("|") + ")\\b", "i");
 async function verify(snippet = "", live = true) {
-  const issues = [];
-  if (/(?:token|api_key)\s*=/i.test(snippet) && !snippet.includes("wss://"))
-    issues.push("Use the REST authentication header.");
-  if (/\bGET\b[^\n]*\/v1\/quote\b/i.test(snippet)) issues.push(alltick_api_default.errors[405]);
-  if (/trading-status[^\n]*\?|\/api\/suspension/.test(snippet)) issues.push(alltick_api_default.errors[404]);
-  if (/\/(trade-tick|depth-tick|static_info)\b/.test(snippet)) issues.push("Migrate legacy paths to REST v1.");
-  const count = /query_kline_num["']?\s*:\s*(\d+)/.exec(snippet)?.[1];
-  if (count && Number(count) > alltick_api_default.limits.bars) issues.push("Reduce the candle count.");
+  const issues = /* @__PURE__ */ new Set();
+  const rest = snippet.replace(/wss:\/\/[^\s"'`]+/gi, "");
+  for (const [url] of rest.matchAll(/https?:\/\/[^\s"'\x60/]+/gi)) {
+    if (URL.canParse(url) && new URL(url).origin === alltick_api_default.origin) continue;
+    issues.add("Use HTTPS and the REST host " + alltick_api_default.origin + ".");
+  }
+  if (/[?&](?:token|api_key)\s*=/i.test(rest) || /^\s*(?:token|api_key)\s*=\s*(?!\s|os\.(?:environ|getenv)|process\.env|import\.meta\.env)\S/im.test(rest))
+    issues.add("Use the REST authentication header.");
+  if (/\b(?:NEXT_PUBLIC|VITE|REACT_APP)_ALLTICK_API_(?:KEY|TOKEN)\b/i.test(snippet) || /\bwindow\s*\.\s*fetch\s*\(/i.test(snippet) && /x-api-key/i.test(snippet))
+    issues.add(
+      "Keep credentials on a trusted backend. Browser code and public environment variables expose them."
+    );
+  if (/\bGET\b[^\n]*\/v1\/quote\b/i.test(rest)) issues.add(alltick_api_default.errors[405]);
+  if (/trading-status[^\n]*\?|\/api\/suspension/.test(rest)) issues.add(alltick_api_default.errors[404]);
+  if (legacy.some((path) => new RegExp("(?<!/v1)" + path + `(?=[/?#\\s"']|$)`, "i").test(rest)))
+    issues.add("Migrate legacy paths to REST v1.");
+  for (const [, count] of rest.matchAll(/query_kline_num["']?\s*[:=]\s*(\d+)/gi))
+    if (Number(count) > alltick_api_default.limits.bars) issues.add("Reduce the candle count.");
+  for (const part of rest.split(/[{}]/)) {
+    for (const [, raw] of part.matchAll(/kline_type["']?\s*[:=]\s*["']?([^\s,"'}\]]+)/gi)) {
+      const type = Number(raw);
+      if (!Object.values(alltick_api_default.intervals).includes(type)) issues.add("Use an integer kline_type from 1 to 10.");
+      else if (alltick_api_default.stockUnsupportedIntervals.includes(type) && (stock.test(part) || rest.includes(alltick_api_default.routes.stock.http)))
+        issues.add("Stocks do not support kline_type 6 (2h) or 7 (4h).");
+    }
+  }
   const configured = Boolean(credential());
   return {
     configured,
-    issues,
+    issues: [...issues],
+    ...!configured ? {
+      nextStep: "Register at https://alltick.co/register and set ALLTICK_API_KEY in the server environment."
+    } : {},
     live: live && configured ? await market("quote", { symbols: ["AAPL.US"] }) : null
   };
 }
@@ -457,6 +559,17 @@ function stream(symbols, channel = "trade", seconds = 5, maxEvents = 10) {
 }
 
 // packages/core/src/cli.ts
+var choices = {
+  interval: Object.keys(alltick_api_default.intervals),
+  exchange: alltick_api_default.exchanges,
+  channel: ["trade", "depth"]
+};
+var UsageError = class extends Error {
+};
+function validateChoice(name, value) {
+  if (value !== void 0 && !choices[name].includes(value))
+    throw new UsageError("Invalid " + name + ". Choose " + choices[name].join(", ") + ".");
+}
 async function run() {
   const {
     values: v,
@@ -479,8 +592,20 @@ async function run() {
   });
   if (v.help || !cmd)
     return {
+      choices,
       usage: "alltick.mjs verify [--offline] | resolve SYMBOL... | quote SYMBOL... | kline CODE [--interval 1d --limit 50 --end 0] | batch-kline CODE:1d,CODE:1h | depth SYMBOL... | stock-info SYMBOL... | halts [--exchange nasdaq --page 1 --size 10] | stream SYMBOL... [--channel trade --seconds 5 --max-events 10]"
     };
+  for (const name of Object.keys(choices)) validateChoice(name, v[name]);
+  if (cmd === "halts") {
+    for (const [field, max] of [
+      ["page", alltick_api_default.limits.haltMaxPage],
+      ["size", alltick_api_default.limits.haltMaxSize]
+    ]) {
+      const n = Number(v[field] ?? 1);
+      if (!Number.isInteger(n) || n < 1 || n > max)
+        throw new UsageError(field + " must be an integer from 1 to " + max + ".");
+    }
+  }
   if (cmd === "verify") return verify(symbols.join(" "), !v.offline);
   if (cmd === "resolve" && symbols.length) return symbols.map(resolveSymbol);
   if (cmd === "stream")
@@ -494,6 +619,7 @@ async function run() {
   const items = cmd === "batch-kline" ? symbols.flatMap((s) => s.split(",")).map((pair) => {
     const [code, interval, extra] = pair.split(":");
     if (extra !== void 0 || !interval) throw new Error();
+    validateChoice("interval", interval);
     return { code, interval };
   }) : void 0;
   return market(cmd, {
@@ -513,7 +639,11 @@ try {
   const parsed = JSON.parse(result);
   if (parsed.error || parsed.live?.error || parsed.results?.every((row) => row.error))
     process.exitCode = 1;
-} catch {
-  console.log('{"error":"Invalid arguments or configuration. See --help."}');
+} catch (err) {
+  console.log(
+    output({
+      error: err instanceof UsageError ? err.message : "Invalid arguments or configuration. See --help."
+    })
+  );
   process.exitCode = 1;
 }

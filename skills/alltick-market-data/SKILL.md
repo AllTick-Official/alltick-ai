@@ -57,6 +57,7 @@ node scripts/alltick.mjs resolve 700.HK 600519.SH AAPL.US .SPX.US
 node scripts/alltick.mjs resolve GOLD Silver BTCUSDT EURUSD US30
 ~~~
 
+When confidence is inferred, check the instrument catalog before use. For SPX500, clarify .SPX.US (cash) versus US500 (CFD).
 A resolved code selects a transport route. Availability still depends on coverage.
 Stock and non-stock requests use separate prefixes.
 The CLI partitions mixed REST symbols by market.
@@ -96,7 +97,7 @@ node scripts/alltick.mjs batch-kline AAPL.US:1d,700.HK:1d
 ~~~
 
 Use lowercase 1m for a minute and uppercase 1M for a month.
-Request at most 500 bars in a single historical call.
+Request at most 500 bars in a single historical call. Stocks exclude 2h and 4h bars.
 Batch mode requests the latest two bars for each item.
 For a longer window, inspect the earliest returned timestamp before paging.
 Stop if the earliest timestamp stops advancing or a page is empty.
@@ -112,7 +113,8 @@ The CLI uses adjust_type 0.
 node scripts/alltick.mjs halts --exchange nasdaq --page 1 --size 2
 ~~~
 
-Choose sse, nyse or nasdaq.
+Choose sse, nyse or nasdaq. Page must be 1–10000 and size 1–100.
+Allow a minute between trading status requests, including across separate CLI processes.
 Use page and size in the path with no market prefix.
 Use the response success flag and the returned page length.
 Compare totalCount with the requested page before claiming full coverage.

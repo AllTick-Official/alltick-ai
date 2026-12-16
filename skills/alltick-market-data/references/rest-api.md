@@ -54,7 +54,7 @@ Encode as query
 
 `POST /{market}/v1/batch-kline`
 
-Latest two bars per symbol and interval. Read data.kline_list.
+Latest two bars per symbol and interval. Use symbol_list for v1. The stock endpoint also accepted data_list in a live comparison. Read data.kline_list.
 
 JSON body
 
@@ -62,7 +62,7 @@ JSON body
 {
   "trace": "<unique-id>",
   "data": {
-    "data_list": [
+    "symbol_list": [
       {
         "code": "AAPL.US",
         "kline_type": 8,
@@ -121,9 +121,13 @@ JSON body
 
 `GET /v1/trading-status/{exchange}/{page}/{size}`
 
-Trading halts. Check success, totalCount and data. Trace may be absent.. Read data.
+Trading halts. Check success, totalCount and data. Trace may be absent. Read data.
 
 Exchanges: sse, nyse, nasdaq
+
+Example: /v1/trading-status/nasdaq/1/2
+
+Page 1–10000, size 1–100. Allow 60 seconds between requests.
 
 ## Intervals
 
@@ -137,6 +141,8 @@ Exchanges: sse, nyse, nasdaq
 - 1d → 8
 - 1w → 9
 - 1M → 10
+
+Stocks do not support kline_type 6 or 7.
 
 ## Legacy migration only
 

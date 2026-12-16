@@ -4,7 +4,8 @@ export type Endpoint = keyof typeof spec.endpoints
 export type Interval = keyof typeof spec.intervals
 export function lookup(name: Endpoint) {
   const ep = spec.endpoints[name]
-  const data = spec.examples[ep.input as keyof typeof spec.examples]
+  const exampleKey = Object.hasOwn(spec.examples, name) ? name : ep.input
+  const data = spec.examples[exampleKey as keyof typeof spec.examples]
   return {
     name,
     ...ep,
@@ -13,12 +14,25 @@ export function lookup(name: Endpoint) {
     auth: spec.auth,
     routes: spec.routes,
     ...(name.includes('kline') ? { intervals: spec.intervals, limits: spec.limits } : {}),
-    ...(name === 'halts' ? { exchanges: spec.exchanges } : {}),
+    ...(name === 'halts' ? { exchanges: spec.exchanges, limits: spec.limits } : {}),
   }
 }
 export function search(query: string) {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return [...Object.entries(spec.endpoints), ...Object.entries(spec).filter(([name]) => name !== 'endpoints')]
-    .filter((row) => terms.some((t) => JSON.stringify(row).toLowerCase().includes(t)))
+  const normalized = query.normalize('NFKC').toLowerCase()
+  const terms = normalized.split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1)
+  const topics = Object.entries(spec.searchTerms)
+    .filter(([, words]) =>
+      words.some((word) => normalized.includes(word) || terms.some((t) => t.length >= 3 && word.includes(t))),
+    )
+    .map(([name]) => name)
+  const rows = [
+    ...Object.entries(spec.endpoints),
+    ...Object.entries(spec).filter(([name]) => !['endpoints', 'searchTerms', 'examples'].includes(name)),
+  ]
+  return rows
+    .filter(([name, details]) => {
+      const text = JSON.stringify([name, details]).toLowerCase()
+      return topics.includes(name) || terms.some((t) => text.includes(t)) || normalized.includes(name)
+    })
     .map(([name, details]) => ({ name, details }))
 }

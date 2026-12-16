@@ -13,13 +13,23 @@ const lines = (obj) =>
 const block = (obj) => '\x60\x60\x60json\n' + JSON.stringify(obj, null, 2) + '\n\x60\x60\x60'
 const endpoints = Object.entries(spec.endpoints)
   .map(([name, e]) => {
-    const data = spec.examples[e.input]
+    const data = spec.examples[name] ?? spec.examples[e.input]
     return [
       '## ' + name,
       '`' + e.method + ' ' + e.path + '`',
       e.description + '. Read ' + (e.input === 'path' ? e.result : 'data.' + e.result) + '.',
       e.input === 'path'
-        ? 'Exchanges: ' + spec.exchanges.join(', ')
+        ? 'Exchanges: ' +
+          spec.exchanges.join(', ') +
+          '\n\nExample: ' +
+          data +
+          '\n\nPage 1–' +
+          spec.limits.haltMaxPage +
+          ', size 1–' +
+          spec.limits.haltMaxSize +
+          '. Allow ' +
+          spec.limits.haltPaceMs / 1000 +
+          ' seconds between requests.'
         : (e.input === 'query' ? 'Encode as query' : 'JSON body') +
           '\n\n' +
           block({ trace: '<unique-id>', data }),
@@ -35,6 +45,7 @@ const refs = {
     endpoints,
     '## Intervals',
     lines(spec.intervals),
+    'Stocks do not support kline_type ' + spec.stockUnsupportedIntervals.join(' or ') + '.',
     '## Legacy migration only',
     'Old token-query paths to replace: ' + spec.legacy.join(', '),
   ],
@@ -50,7 +61,7 @@ const refs = {
     'Plans and limits',
     spec.limits.plans,
     lines(Object.fromEntries(Object.entries(spec.limits).filter(([k]) => k !== 'plans'))),
-    '## HTTP diagnostics',
+    '## HTTP, WebSocket and application errors',
     lines(spec.errors),
   ],
   websocket: [
@@ -79,7 +90,7 @@ for (const [name, [title, ...sections]] of Object.entries(refs)) {
 }
 if (!check) mkdirSync('dist', { recursive: true })
 const summary =
-  '# AllTick market data\n\n> Read-only REST v1 and WebSocket integration.\n\n## References\n\n' +
+  '# AllTick market data\n\n> Read-only REST v1 and WebSocket integration. Use the ALLTICK_API_KEY environment variable for live calls.\n\n## References\n\n' +
   [...Object.keys(refs), 'integration-recipes']
     .map(
       (name) =>

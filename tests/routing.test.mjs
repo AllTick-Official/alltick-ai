@@ -54,24 +54,34 @@ test('local limits reject excess bars and unbounded streams', async () => {
   assert.throws(() => stream(['BTC'], 'depth', 1, 101))
   assert.throws(() => stream(['BTC', 'AAPL.US']))
 })
-test('symbol rejection retries individually and preserves the successful quote', async (t) => {
-  process.env.ALLTICK_API_KEY = '{{SECRET_3si4hvzw}}'
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    const { data } = JSON.parse(options.body)
-    return Response.json(
-      data.symbol_list.some((i) => i.code === 'BAD.US')
-        ? { ret: 400, msg: 'invalid symbol' }
-        : { ret: 200, data: { tick_list: data.symbol_list } },
-    )
+for (const [ret, msg] of [
+  [600, 'code invalid'],
+  [604, 'code unauthorized'],
+])
+  test('ret ' + ret + ' isolates an invalid or unauthorized code', async (t) => {
+    process.env.ALLTICK_API_KEY = '{{SECRET_sitvocwq}}' + ret
+    const calls = []
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const { data } = JSON.parse(options.body)
+      calls.push(data.symbol_list.map((item) => item.code))
+      return Response.json(
+        data.symbol_list.some((i) => i.code === 'BAD.US')
+          ? { ret, msg }
+          : { ret: 200, data: { tick_list: data.symbol_list } },
+      )
+    })
+    const r = await market('quote', { symbols: ['AAPL.US', 'BAD.US'] })
+    assert.deepEqual(calls, [['AAPL.US', 'BAD.US'], ['AAPL.US'], ['BAD.US']])
+    assert.equal(r.results[0].data[0].code, 'AAPL.US')
+    assert.equal(r.results[1].error.reason, 'symbol')
   })
-  const r = await market('quote', { symbols: ['Apple', 'BAD.US'] })
-  assert.equal(r.results[0].data[0].code, 'AAPL.US')
-  assert.equal(r.results[1].error.reason, 'symbol')
-})
-test('rate limits never trigger per-symbol retries', async (t) => {
-  process.env.ALLTICK_API_KEY = '{{SECRET_tvtusks2}}'
-  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({ ret: 429 }))
-  const r = await market('quote', { symbols: ['Apple', '腾讯'] })
-  assert.equal(r.error.reason, 'rate_limit')
-  assert.equal(mock.mock.callCount(), 1)
-})
+for (const ret of [429, 605, 606])
+  test('rate limit ' + ret + ' never triggers per-symbol retries', async (t) => {
+    process.env.ALLTICK_API_KEY = '{{SECRET_tvtusks2}}'
+    const mock = t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({ ret, msg: 'too many requests' }),
+    )
+    const r = await market('quote', { symbols: ['Apple', '腾讯'] })
+    assert.equal(r.error.reason, 'rate_limit')
+    assert.equal(mock.mock.callCount(), 1)
+  })

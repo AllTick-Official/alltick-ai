@@ -26,7 +26,7 @@ export function onboarding(server: McpServer) {
     {
       description: 'Normalize a code or alias and select a route offline.',
       annotations: annotations(),
-      inputSchema: { symbol: z.string().max(80) },
+      inputSchema: { symbol: z.string().trim().min(1).regex(/\S/).max(80) },
     },
     ({ symbol }) => result(() => resolveSymbol(symbol)),
   )

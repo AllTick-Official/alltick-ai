@@ -26,7 +26,10 @@
       "399001.SZ"
     ],
     "cfd": ["US30", "US500", "NAS100", "HK50", "UK100", "GER40", "JP225"],
-    "rule": "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog."
+    "rule": "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog.",
+    "ambiguities": {
+      "SPX500": "Use .SPX.US for the S&P 500 cash index or US500 for the CFD. Confirm the intended market before requesting data."
+    }
   },
   "aliases": {
     "腾讯": "700.HK",
@@ -77,7 +80,10 @@
     "streamSeconds": 30,
     "maxEvents": 100,
     "symbols": 20,
-    "plans": "Entitlements, subscription counts, delays and request rates vary by account. Check the active plan in your dashboard. Only the bar limits are upstream bounds here. Other numeric limits are local safeguards per process."
+    "plans": "Trading status allows one request per minute across exchanges. Bar limits are upstream bounds. Page, size, stream and symbol caps are local safeguards. Coordinate quotas across processes and check your account for plan-specific limits.",
+    "haltPaceMs": 60000,
+    "haltMaxPage": 10000,
+    "haltMaxSize": 100
   },
   "endpoints": {
     "quote": {
@@ -97,9 +103,9 @@
     "batch-kline": {
       "method": "POST",
       "path": "/{market}/v1/batch-kline",
-      "input": "data_list",
+      "input": "symbol_list",
       "result": "kline_list",
-      "description": "Latest two bars per symbol and interval"
+      "description": "Latest two bars per symbol and interval. Use symbol_list for v1. The stock endpoint also accepted data_list in a live comparison"
     },
     "depth": {
       "method": "POST",
@@ -120,7 +126,7 @@
       "path": "/v1/trading-status/{exchange}/{page}/{size}",
       "input": "path",
       "result": "data",
-      "description": "Trading halts. Check success, totalCount and data. Trace may be absent."
+      "description": "Trading halts. Check success, totalCount and data. Trace may be absent"
     }
   },
   "errors": {
@@ -131,7 +137,14 @@
     "405": "Check HTTP method. Quote requires POST.",
     "429": "Pause requests and check plan rate limits.",
     "500": "Upstream error. Retry later with bounded backoff.",
-    "503": "Service unavailable. Retry later."
+    "503": "Service unavailable. Retry later.",
+    "402": "Query invalid. URL-encode the GET query JSON once.",
+    "600": "Code invalid. Check the instrument code and market prefix.",
+    "601": "Body empty. Send a complete POST JSON envelope with trace and data.",
+    "603": "Token level not enough. Reduce the number of instruments or bars to your plan limits.",
+    "604": "Code unauthorized. Check the entitlement for this specific instrument.",
+    "605": "Too many requests. Slow down HTTP calls to match plan rate limits.",
+    "606": "Too many requests and connection will be closed. Check WebSocket connection limits and space requests at least three seconds apart."
   },
   "ws": {
     "heartbeatSeconds": 10,
@@ -173,8 +186,8 @@
       "adjust_type": 0
     },
     "path": "/v1/trading-status/nasdaq/1/2",
-    "data_list": {
-      "data_list": [
+    "batch-kline": {
+      "symbol_list": [
         {
           "code": "AAPL.US",
           "kline_type": 8,
@@ -184,5 +197,18 @@
         }
       ]
     }
+  },
+  "stockUnsupportedIntervals": [6, 7],
+  "searchTerms": {
+    "kline": ["k线", "k-line", "k线图", "蜡烛", "历史行情", "candlestick"],
+    "batch-kline": ["批量", "批量k线", "batch kline"],
+    "quote": ["行情", "报价", "最新价", "实时", "quotes"],
+    "halts": ["停复牌", "停牌", "复牌", "trading status", "suspension"],
+    "depth": ["盘口", "深度", "订单簿", "orderbook"],
+    "stock-info": ["股票", "个股", "股本", "股票资料", "stock info"],
+    "ws": ["心跳", "推送", "订阅", "websocket"],
+    "limits": ["限流", "限频", "频率", "套餐", "rate limit"],
+    "errors": ["错误码", "报错", "诊断"],
+    "routing": ["路由", "代码表", "标的"]
   }
 }

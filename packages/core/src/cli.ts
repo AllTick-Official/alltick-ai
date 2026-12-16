@@ -1,5 +1,15 @@
 import { parseArgs } from 'node:util'
 import { spec, market, verify, resolveSymbol, stream, output, type Endpoint, type Interval } from './index.js'
+const choices = {
+  interval: Object.keys(spec.intervals),
+  exchange: spec.exchanges,
+  channel: ['trade', 'depth'],
+}
+class UsageError extends Error {}
+function validateChoice(name: keyof typeof choices, value: string | undefined) {
+  if (value !== undefined && !choices[name].includes(value))
+    throw new UsageError('Invalid ' + name + '. Choose ' + choices[name].join(', ') + '.')
+}
 async function run() {
   const {
     values: v,
@@ -22,9 +32,21 @@ async function run() {
   })
   if (v.help || !cmd)
     return {
+      choices,
       usage:
         'alltick.mjs verify [--offline] | resolve SYMBOL... | quote SYMBOL... | kline CODE [--interval 1d --limit 50 --end 0] | batch-kline CODE:1d,CODE:1h | depth SYMBOL... | stock-info SYMBOL... | halts [--exchange nasdaq --page 1 --size 10] | stream SYMBOL... [--channel trade --seconds 5 --max-events 10]',
     }
+  for (const name of Object.keys(choices) as (keyof typeof choices)[]) validateChoice(name, v[name])
+  if (cmd === 'halts') {
+    for (const [field, max] of [
+      ['page', spec.limits.haltMaxPage],
+      ['size', spec.limits.haltMaxSize],
+    ] as const) {
+      const n = Number(v[field] ?? 1)
+      if (!Number.isInteger(n) || n < 1 || n > max)
+        throw new UsageError(field + ' must be an integer from 1 to ' + max + '.')
+    }
+  }
   if (cmd === 'verify') return verify(symbols.join(' '), !v.offline)
   if (cmd === 'resolve' && symbols.length) return symbols.map(resolveSymbol)
   if (cmd === 'stream')
@@ -42,6 +64,7 @@ async function run() {
           .map((pair) => {
             const [code, interval, extra] = pair.split(':')
             if (extra !== undefined || !interval) throw new Error()
+            validateChoice('interval', interval)
             return { code, interval: interval as Interval }
           })
       : undefined
@@ -62,7 +85,11 @@ try {
   const parsed = JSON.parse(result)
   if (parsed.error || parsed.live?.error || parsed.results?.every((row: { error?: unknown }) => row.error))
     process.exitCode = 1
-} catch {
-  console.log('{"error":"Invalid arguments or configuration. See --help."}')
+} catch (err) {
+  console.log(
+    output({
+      error: err instanceof UsageError ? err.message : 'Invalid arguments or configuration. See --help.',
+    }),
+  )
   process.exitCode = 1
 }

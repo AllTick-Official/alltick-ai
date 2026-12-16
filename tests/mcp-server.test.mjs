@@ -67,3 +67,37 @@ test('real stdio with mock upstream for five data tools and both candle modes', 
     assert.doesNotMatch(JSON.stringify(r), /sample-key/)
   }
 })
+test('published Draft-07 schemas and runtime reject bad modes, blank symbols and unbounded pages', async (t) => {
+  const { default: Ajv } = await import('ajv')
+  const ajv = new Ajv()
+  const client = await connect(t, false)
+  const schemas = Object.fromEntries(
+    (await client.listTools()).tools.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]),
+  )
+  assert.ok(schemas.get_klines({ mode: 'single', symbol: 'AAPL.US' }))
+  assert.ok(schemas.get_klines({ mode: 'batch', items: [{ code: 'AAPL.US', interval: '1d' }] }))
+  for (const [name, args] of [
+    ['resolve_symbol', { symbol: '' }],
+    ['resolve_symbol', { symbol: '   ' }],
+    ['get_klines', { mode: 'single' }],
+    ['get_klines', { mode: 'single', symbol: '' }],
+    ['get_klines', { mode: 'batch' }],
+    ['get_klines', { mode: 'batch', items: [] }],
+    ['get_klines', { mode: 'single', symbol: 'AAPL.US', items: [{ code: 'AAPL.US', interval: '1d' }] }],
+    ['get_trading_halts', { exchange: 'sse', size: 101 }],
+    ['get_trading_halts', { exchange: 'nasdaq', page: 10001 }],
+  ]) {
+    assert.equal(schemas[name](args), false)
+    const response = await client.callTool({ name, arguments: args })
+    assert.equal(response.isError, true)
+    assert.doesNotMatch(response.content[0].text, /missing_credential/)
+  }
+})
+
+test('stdio preserves successful observations in a rejected mixed quote', async (t) => {
+  const c = await connect(t, true)
+  const r = await c.callTool({ name: 'get_quotes', arguments: { symbols: ['AAPL.US', 'BAD.US'] } })
+  assert.equal(r.isError, false)
+  assert.equal(r.structuredContent.results[0].data[0].code, 'AAPL.US')
+  assert.equal(r.structuredContent.results[1].error.ret, 600)
+})

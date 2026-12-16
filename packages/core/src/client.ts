@@ -16,20 +16,30 @@ export type Request = {
   page?: number
   size?: number
 }
-const queues = new Map<string, Promise<void>>()
-async function paced<T>(key: string, fn: () => Promise<T>) {
+const queues = new Map<string, Promise<number>>()
+async function paced<T>(key: string, halt: boolean, fn: () => Promise<T>) {
   const id = createHash('sha256').update(key).digest('hex')
-  const result = (queues.get(id) ?? Promise.resolve()).then(fn)
-  const next = result
-    .then(
-      () => undefined,
-      () => undefined,
-    )
-    .then(() => wait(spec.limits.paceMs))
-  queues.set(id, next)
-  void next.then(() => {
-    if (queues.get(id) === next) queues.delete(id)
+  // 停复牌在独立队列等待，再进入同凭据的公共队列，避免阻塞其他行情。
+  const send = () => enqueue(id, spec.limits.paceMs, fn)
+  return halt ? enqueue(id + ':halts', spec.limits.haltPaceMs, send) : send()
+}
+function enqueue<T>(id: string, delay: number, fn: () => Promise<T>) {
+  const result = (queues.get(id) ?? Promise.resolve(0)).then(async (until) => {
+    const remaining = until - performance.now()
+    if (remaining > 0) await wait(Math.ceil(remaining))
+    return fn()
   })
+  // 只有排队的请求需要等待。空闲计时器不能让单次 CLI 常驻一分钟。
+  function cooldown() {
+    const until = performance.now() + delay
+    const cleanup = setTimeout(() => {
+      if (queues.get(id) === next) queues.delete(id)
+    }, delay)
+    cleanup.unref()
+    return until
+  }
+  const next = result.then(cooldown, cooldown)
+  queues.set(id, next)
   return result
 }
 function integer(n: number, max = Number.MAX_SAFE_INTEGER, min = 1) {
@@ -65,15 +75,15 @@ async function request(name: Endpoint, req: Request, items: Item[], key: string)
     if (!spec.exchanges.includes(exchange)) throw new Error('invalid_exchange')
     path = path
       .replace('{exchange}', exchange)
-      .replace('{page}', String(integer(req.page ?? 1)))
-      .replace('{size}', String(integer(req.size ?? 10)))
+      .replace('{page}', String(integer(req.page ?? 1, spec.limits.haltMaxPage)))
+      .replace('{size}', String(integer(req.size ?? 10, spec.limits.haltMaxSize)))
   } else {
     path = path.replace('{market}', resolveSymbol(items[0].code).http)
     const data =
       name === 'kline'
         ? bar(items[0], req, false)
         : name === 'batch-kline'
-          ? { data_list: items.map((i) => bar(i, req, true)) }
+          ? { [ep.input]: items.map((i) => bar(i, req, true)) }
           : { symbol_list: items.map(({ code }) => ({ code })) }
     body = JSON.stringify({ trace: randomUUID(), data })
   }
@@ -83,7 +93,7 @@ async function request(name: Endpoint, req: Request, items: Item[], key: string)
     url.searchParams.set('query', body!)
     body = undefined
   }
-  return paced(key, async () => {
+  return paced(key, halt, async () => {
     try {
       const response = await fetch(url, {
         method: ep.method,
@@ -162,8 +172,7 @@ export async function market(name: Endpoint, req: Request = {}) {
       'error' in result &&
       'httpStatus' in result.error &&
       [200, 400].includes(result.error.httpStatus ?? 0) &&
-      (result.error.reason === 'symbol' ||
-        (result.error.httpStatus === 400 && result.error.reason === 'request'))
+      result.error.reason === 'symbol'
     ) {
       for (const item of group)
         results.push({ symbol: item.code, ...(await request(name, req, [item], key)) })

@@ -77,3 +77,31 @@ test('socket sends a complete subscription and exposes only sanitized push field
   assert.deepEqual(r.events, [{ code: 'BTCUSDT', price: '42', name_cn: '[redacted]' }])
   assert.doesNotMatch(JSON.stringify(r), /token=|private|probe/)
 })
+test('documented exchange-specific halt fields survive the allowlist', () => {
+  const row = {
+    haltPeriod: '全天停牌',
+    haltDateTime: '2026-01-02 09:30',
+    sourceExchange: 'NASDAQ',
+    pauseThresholdPrice: '10.05',
+    resumeDateTime: null,
+  }
+  assert.deepEqual(sanitize({ ...row, unknown: 'discard' }), row)
+})
+test('a short placeholder preserves diagnostics and still masks structured credentials', () => {
+  process.env.ALLTICK_API_KEY = 'K'
+  try {
+    const source = 'https://quote.alltick.co/quote-stock-b-api/v1/quote'
+    assert.equal(JSON.parse(output({ source })).source, source)
+    assert.equal(sanitize('K'), '[redacted]')
+    assert.equal(sanitize('token=K'), '[redacted]')
+    assert.equal(sanitize('X-API-Key: K'), '[redacted]')
+  } finally {
+    delete process.env.ALLTICK_API_KEY
+  }
+})
+test('deep arrays and objects have a bounded sanitizer', () => {
+  let value = 'end'
+  for (let n = 0; n < 20000; n++) value = n % 2 ? [value] : { asks: value }
+  assert.match(JSON.stringify(sanitize(value)), /depth-limit/)
+  assert.deepEqual(sanitize(Array(50).fill('1')), Array(50).fill('1'))
+})

@@ -25,5 +25,9 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",
     "zod": "^4.2.0"
+  },
+  "homepage": "https://github.com/AllTick-Official/alltick-ai#readme",
+  "bugs": {
+    "url": "https://github.com/AllTick-Official/alltick-ai/issues"
   }
 }

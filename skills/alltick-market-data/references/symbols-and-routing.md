@@ -46,7 +46,10 @@ Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, comm
     "GER40",
     "JP225"
   ],
-  "rule": "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog."
+  "rule": "Stocks and major exchange indices use stock. Unsuffixed FX, crypto, metals, commodities and CFD indices use other. Routing does not establish availability. Confirm unfamiliar codes with the instrument catalog.",
+  "ambiguities": {
+    "SPX500": "Use .SPX.US for the S&P 500 cash index or US500 for the CFD. Confirm the intended market before requesting data."
+  }
 }
 ```
 

@@ -10,19 +10,29 @@ const paths = {
   vscode: '.vscode/mcp.json',
   codex: join(homedir(), '.codex/config.toml'),
 }
+export class InitError extends Error {}
 export function init(client: string, yes = false) {
-  if (!Object.hasOwn(paths, client)) throw new Error()
+  if (!Object.hasOwn(paths, client))
+    throw new InitError('Choose --client ' + Object.keys(paths).join(', ') + '.')
   const path = paths[client as keyof typeof paths]
   if (lstatSync(dirname(path), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error()
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (stat && !stat.isFile()) throw new Error()
   const old = stat ? readFileSync(path, 'utf8') : ''
+  const duplicate = new InitError('An alltick entry already exists in ' + path + '.')
   let next: string, addition: string
   if (client === 'codex') {
     addition =
       '[mcp_servers.alltick]\ncommand = "npx"\nargs = ["-y", "alltick-mcp-server"]\nenv_vars = ["ALLTICK_API_KEY"]\n'
     next = old + '\n' + addition
-    toml(next)
+    try {
+      const servers = toml(old).mcp_servers
+      if (servers && typeof servers === 'object' && Object.hasOwn(servers, 'alltick')) throw duplicate
+      toml(next)
+    } catch (err) {
+      if (err === duplicate) throw duplicate
+      throw new InitError('Invalid TOML syntax or table in ' + path + '.')
+    }
   } else {
     const root = client === 'vscode' ? 'servers' : 'mcpServers'
     const entry = {
@@ -35,12 +45,9 @@ export function init(client: string, yes = false) {
     const json = old.trim() ? old : '{}'
     const config = parse(json, errors, { allowTrailingComma: true })
     const object = (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o)
-    if (
-      errors.length ||
-      !object(config) ||
-      (root in config && (!object(config[root]) || 'alltick' in config[root]))
-    )
-      throw new Error()
+    if (errors.length || !object(config) || (root in config && !object(config[root])))
+      throw new InitError('Invalid JSON syntax or structure in ' + path + '.')
+    if (root in config && 'alltick' in config[root]) throw duplicate
     next = applyEdits(
       json,
       modify(json, [root, 'alltick'], entry, { formattingOptions: { insertSpaces: true, tabSize: 2 } }),

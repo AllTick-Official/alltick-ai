@@ -24,8 +24,26 @@ globalThis.fetch = async (url, { method, body, headers }) => {
   )
     return ok({ kline_list: [{ open_price: '1.10' }] })
   if (method !== 'POST') throw Error()
-  if (path === '/quote-stock-b-api/v1/batch-kline' && data.data_list[0].query_kline_num === 2)
-    return ok({ kline_list: [{ code: 'AAPL.US', kline_data: [] }] })
+  if (
+    path === '/quote-stock-b-api/v1/batch-kline' &&
+    !('data_list' in data) &&
+    data.symbol_list[0].code === 'AAPL.US' &&
+    data.symbol_list[0].kline_type === 8 &&
+    data.symbol_list[0].query_kline_num === 2
+  )
+    return ok({
+      kline_list: [
+        {
+          code: 'AAPL.US',
+          kline_data: [
+            { timestamp: '1', close_price: '10' },
+            { timestamp: '2', close_price: '11' },
+          ],
+        },
+      ],
+    })
+  if (data.symbol_list.some((row) => row.code === 'BAD.US'))
+    return Response.json({ ret: 600, msg: 'code invalid' })
   if (data.symbol_list[0].code !== 'AAPL.US') throw Error()
   if (path === '/quote-stock-b-api/v1/stock-info') return ok({ static_info_list: [{ symbol: 'AAPL.US' }] })
   if (path === '/quote-stock-b-api/v1/depth') return ok({ tick_list: [{ code: 'AAPL.US', bids: [] }] })

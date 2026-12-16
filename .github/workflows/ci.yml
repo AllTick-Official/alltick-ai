@@ -14,7 +14,12 @@ jobs:
           node-version: 22.19.0
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Check reproducible release
+        run: |
+          npm run build:release
+          sha256sum dist/alltick-market-data.zip > "$RUNNER_TEMP/alltick.sha256"
+          TZ=Pacific/Honolulu npm run build:release
+          sha256sum -c "$RUNNER_TEMP/alltick.sha256"
       - run: npm run check && git diff --exit-code -- skills
       - run: npm run typecheck
       - run: npm test

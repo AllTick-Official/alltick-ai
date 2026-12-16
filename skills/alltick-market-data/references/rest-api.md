@@ -35,6 +35,8 @@ JSON body
 
 Historical candles for one code. End 0 selects latest.. Read data.kline_list.
 
+Recommended: GET /{market}/v1/kline?query=<encodedJSON>. The server also accepts the path form GET /{market}/v1/kline/{encodedJSON}, but prefer the query parameter.
+
 Encode as query
 
 ```json
@@ -143,6 +145,12 @@ Page 1–10000, size 1–100. Allow 60 seconds between requests.
 - 1M → 10
 
 Stocks do not support kline_type 6 or 7.
+
+## Market interval limits
+
+quote-stock-b-api: 1m, 5m, 15m, 30m, 1h, 1d, 1w, 1M (excludes 2h, 4h).
+
+quote-b-api: 1m, 5m, 15m, 30m, 1h, 2h, 4h, 1d, 1w, 1M.
 
 ## Legacy migration only
 

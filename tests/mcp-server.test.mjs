@@ -101,3 +101,25 @@ test('stdio preserves successful observations in a rejected mixed quote', async 
   assert.equal(r.structuredContent.results[0].data[0].code, 'AAPL.US')
   assert.equal(r.structuredContent.results[1].error.ret, 600)
 })
+test('stdio exposes marketIntervalLimits in get_endpoint_spec and blocks stock 2h/4h klines', async (t) => {
+  const c = await connect(t, false)
+  for (const endpoint of ['kline', 'batch-kline']) {
+    const specRes = await c.callTool({ name: 'get_endpoint_spec', arguments: { endpoint } })
+    assert.equal(specRes.isError, false)
+    assert.deepEqual(specRes.structuredContent.marketIntervalLimits['quote-stock-b-api'].excludedIntervals, [
+      '2h',
+      '4h',
+    ])
+  }
+  for (const args of [
+    { mode: 'single', symbol: 'AAPL.US', interval: '2h' },
+    { mode: 'batch', items: [{ code: '700.HK', interval: '4h' }] },
+  ]) {
+    const r = await c.callTool({ name: 'get_klines', arguments: args })
+    assert.equal(r.isError, true)
+    assert.match(
+      r.content[0].text,
+      /Stocks do not support (2h|4h) candles\..*1m, 5m, 15m, 30m, 1h, 1d, 1w, 1M/,
+    )
+  }
+})

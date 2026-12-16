@@ -18,6 +18,7 @@ const endpoints = Object.entries(spec.endpoints)
       '## ' + name,
       '`' + e.method + ' ' + e.path + '`',
       e.description + '. Read ' + (e.input === 'path' ? e.result : 'data.' + e.result) + '.',
+      ...(e.pathNote ? [e.pathNote] : []),
       e.input === 'path'
         ? 'Exchanges: ' +
           spec.exchanges.join(', ') +
@@ -46,6 +47,13 @@ const refs = {
     '## Intervals',
     lines(spec.intervals),
     'Stocks do not support kline_type ' + spec.stockUnsupportedIntervals.join(' or ') + '.',
+    '## Market interval limits',
+    'quote-stock-b-api: ' +
+      spec.marketIntervalLimits['quote-stock-b-api'].allowedIntervals.join(', ') +
+      ' (excludes ' +
+      spec.marketIntervalLimits['quote-stock-b-api'].excludedIntervals.join(', ') +
+      ').',
+    'quote-b-api: ' + spec.marketIntervalLimits['quote-b-api'].allowedIntervals.join(', ') + '.',
     '## Legacy migration only',
     'Old token-query paths to replace: ' + spec.legacy.join(', '),
   ],

@@ -1,5 +1,15 @@
 import { parseArgs } from 'node:util'
-import { spec, market, verify, resolveSymbol, stream, output, type Endpoint, type Interval } from './index.js'
+import {
+  spec,
+  market,
+  verify,
+  resolveSymbol,
+  stream,
+  output,
+  ValidationError,
+  type Endpoint,
+  type Interval,
+} from './index.js'
 const choices = {
   interval: Object.keys(spec.intervals),
   exchange: spec.exchanges,
@@ -88,7 +98,10 @@ try {
 } catch (err) {
   console.log(
     output({
-      error: err instanceof UsageError ? err.message : 'Invalid arguments or configuration. See --help.',
+      error:
+        err instanceof UsageError || err instanceof ValidationError
+          ? err.message
+          : 'Invalid arguments or configuration. See --help.',
     }),
   )
   process.exitCode = 1

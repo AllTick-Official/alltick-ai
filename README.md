@@ -2,7 +2,7 @@
 
 One Agent Skill and a local stdio MCP server for [AllTick](https://alltick.co/) market data. Generate REST v1 and WebSocket integrations, resolve symbols, inspect API errors and verify read-only data. No trading, account mutations or public listener.
 
-Both entry points use the same TypeScript core and [API contract](spec/alltick-api.json). Node.js **22.4.0+** supplies fetch and WebSocket. Offline lookup works without credentials.
+Both entry points use the same TypeScript core and [API contract](spec/alltick-api.json). The bundled CLI and the local MCP server require **Node.js ≥ 22.4.0** (fetch and WebSocket). The external `npx skills` installer requires **Node.js ≥ 22.20.0**. Offline lookup works without credentials.
 
 ## Install the skill
 
@@ -54,7 +54,9 @@ The npx commands, generated init entries and manual examples below require a pub
 npx -y alltick-mcp-server
 ~~~
 
-Provide ALLTICK_API_KEY through your host's secret manager or inherited environment for live calls. The server also recognizes ALLTICK_API_TOKEN when the primary variable is absent. Never pass a key on the command line or include it in a prompt. Restart GUI clients after changing their environment.
+The local process reads `ALLTICK_API_KEY` from the environment for live calls; `ALLTICK_API_TOKEN` is also accepted when the primary variable is absent. For live market-data queries, the credential is sent only to AllTick over HTTPS in the `X-API-Key` header, or over WSS in the `token` query parameter. Never pass a key on the command line or include it in a prompt. Restart GUI clients after changing their environment.
+
+Requests sharing one credential are serialized inside a single process with a fixed throttle: 1100 ms between ordinary calls and 60000 ms between trading-status calls, with at most 20 symbols per request and 500 bars per candle call. Your actual quota and concurrency follow your account plan.
 
 Preview additions from your project root. Substitute cursor, vscode, claude or codex. Only --yes writes. Existing AllTick entries are protected. Cursor, VS Code and Claude configs are project-local. Codex uses the user's home directory.
 
@@ -97,6 +99,15 @@ env_vars = ["ALLTICK_API_KEY"]
 - “Resolve 腾讯 and Apple, then compare their last reported trades with timestamps.”
 - “Generate a Go client for EURUSD candles. Check the request offline.”
 - “Inspect the first two Nasdaq halt records. Preserve missing resumption times.”
+
+## MCP resources and prompts
+
+The server registers one MCP Resource and three MCP Prompts.
+
+- Resource `alltick://guide/routing-and-limits` — JSON with the stock/non-stock routes, symbol routing rules and rate/size limits.
+- Prompt `compare_quotes` — asks which symbols to compare, resolves them, fetches quotes and reports source, tick times, currencies and missing results.
+- Prompt `analyze_klines` — confirms code, interval and window, fetches candles and describes the observed range, gaps and incomplete bars.
+- Prompt `integrate_alltick_api` — asks for a target language and market, looks up the endpoint spec, produces read-only v1 code with environment credentials and verifies a sanitized request offline.
 
 [Tool inputs and prompts](packages/mcp-server/README.md) · [Skill guide](skills/alltick-market-data/SKILL.md) · [Integration recipes](skills/alltick-market-data/references/integration-recipes.md) · [Index catalog](https://alltick.co/indices/instruments)
 

@@ -42,13 +42,23 @@ function enqueue<T>(id: string, delay: number, fn: () => Promise<T>) {
   queues.set(id, next)
   return result
 }
+export class ValidationError extends Error {}
 function integer(n: number, max = Number.MAX_SAFE_INTEGER, min = 1) {
   if (!Number.isSafeInteger(n) || n < min || n > max) throw new Error('invalid_number')
   return n
 }
-function bar(item: Item, req: Request, batch: boolean) {
+function bar(item: Item, req: Request, batch: boolean, http: string) {
   const interval = item.interval ?? req.interval ?? '1d'
   if (!Object.hasOwn(spec.intervals, interval)) throw new Error('invalid_interval')
+  const stockLimits = spec.marketIntervalLimits['quote-stock-b-api']
+  if (http === spec.routes.stock.http && stockLimits.excludedIntervals.includes(interval))
+    throw new ValidationError(
+      'Stocks do not support ' +
+        interval +
+        ' candles. Choose ' +
+        stockLimits.allowedIntervals.join(', ') +
+        '.',
+    )
   return {
     code: item.code,
     kline_type: spec.intervals[interval],
@@ -78,12 +88,13 @@ async function request(name: Endpoint, req: Request, items: Item[], key: string)
       .replace('{page}', String(integer(req.page ?? 1, spec.limits.haltMaxPage)))
       .replace('{size}', String(integer(req.size ?? 10, spec.limits.haltMaxSize)))
   } else {
-    path = path.replace('{market}', resolveSymbol(items[0].code).http)
+    const http = resolveSymbol(items[0].code).http
+    path = path.replace('{market}', http)
     const data =
       name === 'kline'
-        ? bar(items[0], req, false)
+        ? bar(items[0], req, false, http)
         : name === 'batch-kline'
-          ? { [ep.input]: items.map((i) => bar(i, req, true)) }
+          ? { [ep.input]: items.map((i) => bar(i, req, true, http)) }
           : { symbol_list: items.map(({ code }) => ({ code })) }
     body = JSON.stringify({ trace: randomUUID(), data })
   }
@@ -148,23 +159,30 @@ async function request(name: Endpoint, req: Request, items: Item[], key: string)
 }
 export async function market(name: Endpoint, req: Request = {}) {
   const key = credential()
-  if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
-  if (name === 'halts') return request(name, req, [], key)
+  if (name === 'halts') {
+    if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
+    return request(name, req, [], key)
+  }
   const items: Item[] = req.items ?? req.symbols?.map((code) => ({ code })) ?? []
   integer(items.length, name === 'kline' ? 1 : spec.limits.symbols)
   const groups = new Map<string, Item[]>()
   const results: Record<string, unknown>[] = []
   for (const [index, item] of items.entries()) {
+    let resolved: ReturnType<typeof resolveSymbol>
     try {
-      const resolved = resolveSymbol(item.code)
+      resolved = resolveSymbol(item.code)
       if (name === 'stock-info' && !resolved.equity) throw new Error()
-      const group = groups.get(resolved.http) ?? []
-      group.push({ ...item, code: resolved.code })
-      groups.set(resolved.http, group)
     } catch {
       results.push({ ...provenance(spec.origin), index, error: 'invalid_or_unsupported_symbol' })
+      continue
     }
+    if (name === 'kline' || name === 'batch-kline')
+      bar({ ...item, code: resolved.code }, req, name === 'batch-kline', resolved.http)
+    const group = groups.get(resolved.http) ?? []
+    group.push({ ...item, code: resolved.code })
+    groups.set(resolved.http, group)
   }
+  if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
   for (const group of groups.values()) {
     const result = await request(name, req, group, key)
     if (

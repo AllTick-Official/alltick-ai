@@ -4,6 +4,8 @@ import { spec } from './spec.js'
 
 const legacy = spec.legacy.map((path) => path.split('/{')[0])
 const stock = new RegExp('\\.(' + spec.routing.suffixes.join('|') + ')\\b', 'i')
+const tradingStatusPrefix = /\/(?:quote-stock-b-api|quote-b-api|\{market\})\/v1\/trading-status\b/i
+const pathKline = /\/v1\/kline\/([^\s"'`?#]+)/i
 
 export async function verify(snippet = '', live = true) {
   const issues = new Set<string>()
@@ -25,7 +27,15 @@ export async function verify(snippet = '', live = true) {
       'Keep credentials on a trusted backend. Browser code and public environment variables expose them.',
     )
   if (/\bGET\b[^\n]*\/v1\/quote\b/i.test(rest)) issues.add(spec.errors[405])
+  if (tradingStatusPrefix.test(rest))
+    issues.add(
+      'Trading status uses the root path /v1/trading-status/{exchange}/{page}/{size}. Remove the market prefix.',
+    )
   if (/trading-status[^\n]*\?|\/api\/suspension/.test(rest)) issues.add(spec.errors[404])
+  if (pathKline.test(rest))
+    issues.add(
+      'Prefer GET /{market}/v1/kline?query=<encodedJSON>. The path form GET /{market}/v1/kline/{encodedJSON} is also accepted but must URL-encode the JSON once.',
+    )
   if (legacy.some((path) => new RegExp('(?<!/v1)' + path + '(?=[/?#\\s"\x27]|$)', 'i').test(rest)))
     issues.add('Migrate legacy paths to REST v1.')
   for (const [, count] of rest.matchAll(/query_kline_num["']?\s*[:=]\s*(\d+)/gi))

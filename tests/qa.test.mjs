@@ -102,6 +102,122 @@ test('batch example uses the live-supported REST v1 symbol_list contract', () =>
     ],
   })
 })
+test('kline and batch-kline specs expose marketIntervalLimits and kline path note', () => {
+  for (const name of ['kline', 'batch-kline']) {
+    const ep = lookup(name)
+    assert.deepEqual(ep.marketIntervalLimits['quote-stock-b-api'], {
+      excludedIntervals: ['2h', '4h'],
+      excludedTypes: [6, 7],
+      allowedIntervals: ['1m', '5m', '15m', '30m', '1h', '1d', '1w', '1M'],
+    })
+    assert.deepEqual(ep.marketIntervalLimits['quote-b-api'], {
+      excludedIntervals: [],
+      excludedTypes: [],
+      allowedIntervals: ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d', '1w', '1M'],
+    })
+  }
+  const kline = lookup('kline')
+  assert.match(kline.pathNote, /GET \/\{market\}\/v1\/kline\?query=<encodedJSON>/)
+  assert.match(kline.pathNote, /GET \/\{market\}\/v1\/kline\/\{encodedJSON\}/)
+  assert.equal('marketIntervalLimits' in lookup('quote'), false)
+})
+test('verify flags market-prefixed trading status paths and path-parameter kline form', async () => {
+  for (const snippet of [
+    'GET https://quote.alltick.co/quote-stock-b-api/v1/trading-status/nasdaq/1/10',
+    'GET https://quote.alltick.co/quote-b-api/v1/trading-status/sse/1/10',
+    'GET /{market}/v1/trading-status/nyse/1/10',
+  ]) {
+    const r = await verify(snippet, false)
+    assert.ok(
+      r.issues.some((issue) => issue.includes('/v1/trading-status/{exchange}/{page}/{size}')),
+      snippet,
+    )
+  }
+  assert.deepEqual(
+    (await verify('GET https://quote.alltick.co/v1/trading-status/nasdaq/1/10', false)).issues,
+    [],
+  )
+  for (const snippet of [
+    'GET https://quote.alltick.co/quote-b-api/v1/kline/%7B%22trace%22%3A%221%22%7D',
+    'GET /quote-stock-b-api/v1/kline/{encodedJSON}',
+  ]) {
+    const r = await verify(snippet, false)
+    assert.ok(
+      r.issues.some(
+        (issue) =>
+          issue.includes('GET /{market}/v1/kline?query=<encodedJSON>') &&
+          issue.includes('GET /{market}/v1/kline/{encodedJSON}'),
+      ),
+      snippet,
+    )
+  }
+  assert.deepEqual(
+    (await verify('GET https://quote.alltick.co/quote-b-api/v1/kline?query=%7B%7D', false)).issues,
+    [],
+  )
+})
+test('runtime rejects 2h and 4h candles for stock routes in single and batch modes before network', async (t) => {
+  process.env.ALLTICK_API_KEY = 'test-halt-bucket'
+  const oldPace = spec.limits.paceMs
+  spec.limits.paceMs = 1
+  t.after(() => {
+    spec.limits.paceMs = oldPace
+    delete process.env.ALLTICK_API_KEY
+  })
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ path: url.pathname, body: options.body ?? url.searchParams.get('query') })
+    return Response.json({ ret: 200, data: { kline_list: [{ open_price: '1.0' }] } })
+  })
+  for (const symbol of ['AAPL.US', 'Apple', '700.HK', '600519.SH', '.SPX.US']) {
+    for (const interval of ['2h', '4h']) {
+      await assert.rejects(
+        market('kline', { symbols: [symbol], interval }),
+        (err) =>
+          err.message.includes(`Stocks do not support ${interval} candles.`) &&
+          err.message.includes('1m, 5m, 15m, 30m, 1h, 1d, 1w, 1M'),
+      )
+      await assert.rejects(
+        market('batch-kline', {
+          items: [
+            { code: 'EURUSD', interval: '2h' },
+            { code: symbol, interval },
+          ],
+        }),
+        (err) =>
+          err.message.includes(`Stocks do not support ${interval} candles.`) &&
+          err.message.includes('1m, 5m, 15m, 30m, 1h, 1d, 1w, 1M'),
+      )
+    }
+  }
+  assert.equal(calls.length, 0)
+  for (const [symbol, interval, expectedType] of [
+    ['EURUSD', '2h', 6],
+    ['BTCUSDT', '4h', 7],
+  ]) {
+    const r = await market('kline', { symbols: [symbol], interval, limit: 3 })
+    assert.equal(r.error, undefined)
+    assert.equal(JSON.parse(calls.at(-1).body).data.kline_type, expectedType)
+    assert.equal(calls.at(-1).path, '/quote-b-api/v1/kline')
+  }
+  const mixed = await market('batch-kline', {
+    items: [
+      { code: 'AAPL.US', interval: '1d' },
+      { code: 'EURUSD', interval: '4h' },
+    ],
+  })
+  assert.equal(mixed.results.length, 2)
+  assert.ok(mixed.results.every((row) => !row.error))
+  for (const args of ['kline AAPL.US --interval 2h', 'batch-kline 700.HK:4h']) {
+    const r = spawnSync(
+      process.execPath,
+      ['skills/alltick-market-data/scripts/alltick.mjs', ...args.split(' ')],
+      { encoding: 'utf8', env: {} },
+    )
+    assert.equal(r.status, 1)
+    assert.match(r.stdout, /Stocks do not support (2h|4h) candles\..*1m, 5m, 15m, 30m, 1h, 1d, 1w, 1M/)
+  }
+})
 test('halts enforce pagination before network and a separate per-credential minute bucket', async (t) => {
   process.env.ALLTICK_API_KEY = 'test-halt-bucket'
   assert.equal(spec.limits.haltPaceMs, 60000)

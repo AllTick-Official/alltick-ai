@@ -96,6 +96,7 @@
     "kline": {
       "method": "GET",
       "path": "/{market}/v1/kline",
+      "pathNote": "Recommended: GET /{market}/v1/kline?query=<encodedJSON>. The server also accepts the path form GET /{market}/v1/kline/{encodedJSON}, but prefer the query parameter.",
       "input": "query",
       "result": "kline_list",
       "description": "Historical candles for one code. End 0 selects latest."
@@ -199,6 +200,18 @@
     }
   },
   "stockUnsupportedIntervals": [6, 7],
+  "marketIntervalLimits": {
+    "quote-stock-b-api": {
+      "excludedIntervals": ["2h", "4h"],
+      "excludedTypes": [6, 7],
+      "allowedIntervals": ["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1M"]
+    },
+    "quote-b-api": {
+      "excludedIntervals": [],
+      "excludedTypes": [],
+      "allowedIntervals": ["1m", "5m", "15m", "30m", "1h", "2h", "4h", "1d", "1w", "1M"]
+    }
+  },
   "searchTerms": {
     "kline": ["k线", "k-line", "k线图", "蜡烛", "历史行情", "candlestick"],
     "batch-kline": ["批量", "批量k线", "batch kline"],

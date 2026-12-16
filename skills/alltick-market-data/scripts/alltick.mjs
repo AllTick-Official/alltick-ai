@@ -102,6 +102,7 @@ var alltick_api_default = {
     kline: {
       method: "GET",
       path: "/{market}/v1/kline",
+      pathNote: "Recommended: GET /{market}/v1/kline?query=<encodedJSON>. The server also accepts the path form GET /{market}/v1/kline/{encodedJSON}, but prefer the query parameter.",
       input: "query",
       result: "kline_list",
       description: "Historical candles for one code. End 0 selects latest."
@@ -205,6 +206,18 @@ var alltick_api_default = {
     }
   },
   stockUnsupportedIntervals: [6, 7],
+  marketIntervalLimits: {
+    "quote-stock-b-api": {
+      excludedIntervals: ["2h", "4h"],
+      excludedTypes: [6, 7],
+      allowedIntervals: ["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1M"]
+    },
+    "quote-b-api": {
+      excludedIntervals: [],
+      excludedTypes: [],
+      allowedIntervals: ["1m", "5m", "15m", "30m", "1h", "2h", "4h", "1d", "1w", "1M"]
+    }
+  },
   searchTerms: {
     kline: ["k\u7EBF", "k-line", "k\u7EBF\u56FE", "\u8721\u70DB", "\u5386\u53F2\u884C\u60C5", "candlestick"],
     "batch-kline": ["\u6279\u91CF", "\u6279\u91CFk\u7EBF", "batch kline"],
@@ -344,13 +357,20 @@ function enqueue(id, delay, fn) {
   queues.set(id, next);
   return result;
 }
+var ValidationError = class extends Error {
+};
 function integer(n, max = Number.MAX_SAFE_INTEGER, min = 1) {
   if (!Number.isSafeInteger(n) || n < min || n > max) throw new Error("invalid_number");
   return n;
 }
-function bar(item, req, batch) {
+function bar(item, req, batch, http) {
   const interval = item.interval ?? req.interval ?? "1d";
   if (!Object.hasOwn(alltick_api_default.intervals, interval)) throw new Error("invalid_interval");
+  const stockLimits = alltick_api_default.marketIntervalLimits["quote-stock-b-api"];
+  if (http === alltick_api_default.routes.stock.http && stockLimits.excludedIntervals.includes(interval))
+    throw new ValidationError(
+      "Stocks do not support " + interval + " candles. Choose " + stockLimits.allowedIntervals.join(", ") + "."
+    );
   return {
     code: item.code,
     kline_type: alltick_api_default.intervals[interval],
@@ -376,8 +396,9 @@ async function request(name, req, items, key) {
     if (!alltick_api_default.exchanges.includes(exchange)) throw new Error("invalid_exchange");
     path = path.replace("{exchange}", exchange).replace("{page}", String(integer(req.page ?? 1, alltick_api_default.limits.haltMaxPage))).replace("{size}", String(integer(req.size ?? 10, alltick_api_default.limits.haltMaxSize)));
   } else {
-    path = path.replace("{market}", resolveSymbol(items[0].code).http);
-    const data = name === "kline" ? bar(items[0], req, false) : name === "batch-kline" ? { [ep.input]: items.map((i) => bar(i, req, true)) } : { symbol_list: items.map(({ code }) => ({ code })) };
+    const http = resolveSymbol(items[0].code).http;
+    path = path.replace("{market}", http);
+    const data = name === "kline" ? bar(items[0], req, false, http) : name === "batch-kline" ? { [ep.input]: items.map((i) => bar(i, req, true, http)) } : { symbol_list: items.map(({ code }) => ({ code })) };
     body = JSON.stringify({ trace: randomUUID(), data });
   }
   const source = alltick_api_default.origin + path, url = new URL(source);
@@ -429,23 +450,30 @@ async function request(name, req, items, key) {
 }
 async function market(name, req = {}) {
   const key = credential();
-  if (!key) return { ...provenance(alltick_api_default.origin), error: "missing_credential" };
-  if (name === "halts") return request(name, req, [], key);
+  if (name === "halts") {
+    if (!key) return { ...provenance(alltick_api_default.origin), error: "missing_credential" };
+    return request(name, req, [], key);
+  }
   const items = req.items ?? req.symbols?.map((code) => ({ code })) ?? [];
   integer(items.length, name === "kline" ? 1 : alltick_api_default.limits.symbols);
   const groups = /* @__PURE__ */ new Map();
   const results = [];
   for (const [index, item] of items.entries()) {
+    let resolved;
     try {
-      const resolved = resolveSymbol(item.code);
+      resolved = resolveSymbol(item.code);
       if (name === "stock-info" && !resolved.equity) throw new Error();
-      const group = groups.get(resolved.http) ?? [];
-      group.push({ ...item, code: resolved.code });
-      groups.set(resolved.http, group);
     } catch {
       results.push({ ...provenance(alltick_api_default.origin), index, error: "invalid_or_unsupported_symbol" });
+      continue;
     }
+    if (name === "kline" || name === "batch-kline")
+      bar({ ...item, code: resolved.code }, req, name === "batch-kline", resolved.http);
+    const group = groups.get(resolved.http) ?? [];
+    group.push({ ...item, code: resolved.code });
+    groups.set(resolved.http, group);
   }
+  if (!key) return { ...provenance(alltick_api_default.origin), error: "missing_credential" };
   for (const group of groups.values()) {
     const result = await request(name, req, group, key);
     if (group.length > 1 && "error" in result && "httpStatus" in result.error && [200, 400].includes(result.error.httpStatus ?? 0) && result.error.reason === "symbol") {
@@ -459,6 +487,8 @@ async function market(name, req = {}) {
 // packages/core/src/verify.ts
 var legacy = alltick_api_default.legacy.map((path) => path.split("/{")[0]);
 var stock = new RegExp("\\.(" + alltick_api_default.routing.suffixes.join("|") + ")\\b", "i");
+var tradingStatusPrefix = /\/(?:quote-stock-b-api|quote-b-api|\{market\})\/v1\/trading-status\b/i;
+var pathKline = /\/v1\/kline\/([^\s"'`?#]+)/i;
 async function verify(snippet = "", live = true) {
   const issues = /* @__PURE__ */ new Set();
   const rest = snippet.replace(/wss:\/\/[^\s"'`]+/gi, "");
@@ -473,7 +503,15 @@ async function verify(snippet = "", live = true) {
       "Keep credentials on a trusted backend. Browser code and public environment variables expose them."
     );
   if (/\bGET\b[^\n]*\/v1\/quote\b/i.test(rest)) issues.add(alltick_api_default.errors[405]);
+  if (tradingStatusPrefix.test(rest))
+    issues.add(
+      "Trading status uses the root path /v1/trading-status/{exchange}/{page}/{size}. Remove the market prefix."
+    );
   if (/trading-status[^\n]*\?|\/api\/suspension/.test(rest)) issues.add(alltick_api_default.errors[404]);
+  if (pathKline.test(rest))
+    issues.add(
+      "Prefer GET /{market}/v1/kline?query=<encodedJSON>. The path form GET /{market}/v1/kline/{encodedJSON} is also accepted but must URL-encode the JSON once."
+    );
   if (legacy.some((path) => new RegExp("(?<!/v1)" + path + `(?=[/?#\\s"']|$)`, "i").test(rest)))
     issues.add("Migrate legacy paths to REST v1.");
   for (const [, count] of rest.matchAll(/query_kline_num["']?\s*[:=]\s*(\d+)/gi))
@@ -642,7 +680,7 @@ try {
 } catch (err) {
   console.log(
     output({
-      error: err instanceof UsageError ? err.message : "Invalid arguments or configuration. See --help."
+      error: err instanceof UsageError || err instanceof ValidationError ? err.message : "Invalid arguments or configuration. See --help."
     })
   );
   process.exitCode = 1;

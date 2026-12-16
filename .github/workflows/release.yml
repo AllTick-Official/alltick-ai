@@ -2,27 +2,79 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v-prefixed release tag to publish or resume (e.g. v1.0.0)
+        required: true
+        type: string
 permissions:
   contents: write
   id-token: write
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve and validate release tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid v-prefixed release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ steps.tag.outputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/mcp-server/package.json').version")"
+      - name: Verify package version matches tag
+        id: version
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          VERSION="$(node -p "require('./packages/mcp-server/package.json').version")"
+          test "$RELEASE_TAG" = "v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run build && npm run check && git diff --exit-code -- skills
       - run: npm run typecheck && npm test
       - run: npm pack --dry-run --workspace alltick-mcp-server
-      - run: npm publish --workspace alltick-mcp-server --access public --provenance
-      - run: gh release create "$GITHUB_REF_NAME" dist/alltick-market-data.zip dist/skills.json dist/llms*.txt --verify-tag --generate-notes
+      - name: Publish npm package if not yet published
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PUBLISHED="$(npm view "alltick-mcp-server@${PACKAGE_VERSION}" version 2>/dev/null || true)"
+          if [ "$PUBLISHED" = "$PACKAGE_VERSION" ]; then
+            echo "alltick-mcp-server@${PACKAGE_VERSION} is already published on npm; skipping npm publish."
+          else
+            npm publish --workspace alltick-mcp-server --access public --provenance
+          fi
+      - name: Create or update GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "GitHub Release ${RELEASE_TAG} already exists; uploading assets with --clobber."
+            gh release upload "$RELEASE_TAG" dist/alltick-market-data.zip dist/skills.json dist/llms*.txt --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/alltick-market-data.zip dist/skills.json dist/llms*.txt --verify-tag --generate-notes
+          fi

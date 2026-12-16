@@ -13,7 +13,9 @@ export function lookup(name: Endpoint) {
     origin: spec.origin,
     auth: spec.auth,
     routes: spec.routes,
-    ...(name.includes('kline') ? { intervals: spec.intervals, limits: spec.limits } : {}),
+    ...(name.includes('kline')
+      ? { intervals: spec.intervals, limits: spec.limits, marketIntervalLimits: spec.marketIntervalLimits }
+      : {}),
     ...(name === 'halts' ? { exchanges: spec.exchanges, limits: spec.limits } : {}),
   }
 }

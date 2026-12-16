@@ -1,6 +1,6 @@
 # alltick-mcp-server
 
-Read-only [AllTick](https://alltick.co/) market data and integration assistance over local MCP stdio. Requires Node.js 22.4.0 or newer. The package includes the shared client and API specification.
+Read-only [AllTick](https://alltick.co/) market data and integration assistance over local MCP stdio. The bundled CLI and local MCP server require **Node.js ≥ 22.4.0**; installing the skill via the external `npx skills` installer requires **Node.js ≥ 22.20.0**. The package includes the shared client and API specification.
 
 Before publication run `npm ci && npm run build:release` from the repository root. Use `node` as the client command with the absolute path of `packages/mcp-server/dist/index.js` as its only argument. Keep credentials in your environment.
 
@@ -14,7 +14,7 @@ npx -y alltick-mcp-server init --client cursor --yes
 
 Choose cursor, claude, vscode or codex. The default init action previews an addition without printing existing config. To run directly, set the client command to npx and arguments to ["-y","alltick-mcp-server"]. See [client examples](https://github.com/AllTick-Official/alltick-ai#connect-an-mcp-client).
 
-Pass ALLTICK_API_KEY from a trusted environment for live calls. ALLTICK_API_TOKEN is a fallback. Never paste secrets into prompts, request arguments or configuration files.
+The local process reads `ALLTICK_API_KEY` from a trusted environment for live calls; `ALLTICK_API_TOKEN` is a fallback. For live market-data queries, the credential is sent only to AllTick over HTTPS in the `X-API-Key` header or over WSS in the `token` query parameter. Requests sharing one credential are serialized inside a single process with a fixed throttle: 1100 ms between ordinary calls and 60000 ms between trading-status calls, at most 20 symbols per request and 500 bars per candle call; the actual quota follows your account plan. Never paste secrets into prompts, request arguments or configuration files.
 
 | Tool | Example input |
 | --- | --- |
@@ -32,6 +32,13 @@ Pass ALLTICK_API_KEY from a trusted environment for live calls. ALLTICK_API_TOKE
 
 The first five tools work offline. Setting live to true on verify_connection makes one quote request if configured. Other tools require a key. Mixed markets can return multiple results. Check errors and missing codes before interpreting rows. Empty books, stale trades and missing trace IDs are possible.
 
-Read alltick://guide/routing-and-limits or invoke compare_quotes, analyze_klines or integrate_alltick_api. Streaming is available separately in the [Agent Skill](https://github.com/AllTick-Official/alltick-ai/tree/main/skills/alltick-market-data).
+Registered MCP Resource and Prompts:
+
+- Resource `alltick://guide/routing-and-limits` — JSON with stock/non-stock routes, symbol routing rules and rate/size limits.
+- Prompt `compare_quotes` — resolve symbols, fetch quotes and report source, tick times, currencies and missing results.
+- Prompt `analyze_klines` — fetch candles for a confirmed code, interval and window and describe the observed range, gaps and incomplete bars.
+- Prompt `integrate_alltick_api` — produce read-only v1 integration code for a target language and market, then verify a sanitized request offline.
+
+Streaming is available separately in the [Agent Skill](https://github.com/AllTick-Official/alltick-ai/tree/main/skills/alltick-market-data).
 
 MIT

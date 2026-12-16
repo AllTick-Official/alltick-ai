@@ -1,4 +1,4 @@
-import { output } from '@alltick/core'
+import { output, ValidationError } from '@alltick/core'
 export const annotations = (openWorldHint = false) => ({
   readOnlyHint: true,
   destructiveHint: false,
@@ -16,9 +16,14 @@ export async function result(fn: () => unknown) {
         value.error || value.live?.error || value.results?.every((row: { error?: unknown }) => row.error),
       ),
     }
-  } catch {
+  } catch (err) {
     return {
-      content: [{ type: 'text' as const, text: 'Invalid symbol or request parameters.' }],
+      content: [
+        {
+          type: 'text' as const,
+          text: err instanceof ValidationError ? err.message : 'Invalid symbol or request parameters.',
+        },
+      ],
       isError: true,
     }
   }

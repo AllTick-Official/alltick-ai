@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { resolveSymbol, verify, spec, market, stream } from '@alltick/core'
+test('English, Chinese and exchange aliases', () => {
+  for (const [symbol, code] of Object.entries({
+    ' 腾讯 ': '700.HK',
+    Tencent: '700.HK',
+    '00700.hk': '700.HK',
+    苹果: 'AAPL.US',
+    Apple: 'AAPL.US',
+    茅台: '600519.SH',
+    黄金: 'GOLD',
+    XAUUSD: 'GOLD',
+    白银: 'Silver',
+    BTC: 'BTCUSDT',
+    'EUR/USD': 'EURUSD',
+  }))
+    assert.equal(resolveSymbol(symbol).code, code)
+  assert.throws(() => resolveSymbol('AAA?token=123'))
+})
+test('CFD and exchange index routes differ', () => {
+  for (const code of spec.routing.cfd) assert.equal(resolveSymbol(code).http, 'quote-b-api')
+  for (const code of spec.routing.indices) {
+    assert.equal(resolveSymbol(code).http, 'quote-stock-b-api')
+    assert.equal(resolveSymbol(code).equity, false)
+  }
+})
+test('offline checks flag method, auth, pagination and bar count', async () => {
+  const r = await verify(
+    'GET /v1/quote?token=demo\n/v1/trading-status/sse?page=1\n{"query_kline_num":501}',
+    false,
+  )
+  assert.equal(r.issues.length, 4)
+  assert.equal(r.live, null)
+})
+test('mixed-market requests isolate invalid inputs and serialize by credential', async (t) => {
+  process.env.ALLTICK_API_KEY = 'test-credential'
+  const paths = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    paths.push(url.pathname)
+    const { data } = JSON.parse(options.body)
+    return Response.json({ ret: 200, data: { tick_list: data.symbol_list } })
+  })
+  const r = await market('quote', { symbols: ['Apple', 'GOLD', '?'] })
+  assert.deepEqual(paths, ['/quote-stock-b-api/v1/quote', '/quote-b-api/v1/quote'])
+  assert.equal(r.results[0].index, 2)
+  assert.equal(r.results[1].data[0].code, 'AAPL.US')
+  assert.equal(r.results[2].data[0].code, 'GOLD')
+})
+test('local limits reject excess bars and unbounded streams', async () => {
+  process.env.ALLTICK_API_KEY = 'test-credential'
+  await assert.rejects(market('kline', { symbols: ['BTC'], limit: 501 }))
+  assert.throws(() => stream(['BTC'], 'trade', 31))
+  assert.throws(() => stream(['BTC'], 'depth', 1, 101))
+  assert.throws(() => stream(['BTC', 'AAPL.US']))
+})
+test('symbol rejection retries individually and preserves the successful quote', async (t) => {
+  process.env.ALLTICK_API_KEY = '{{SECRET_3si4hvzw}}'
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { data } = JSON.parse(options.body)
+    return Response.json(
+      data.symbol_list.some((i) => i.code === 'BAD.US')
+        ? { ret: 400, msg: 'invalid symbol' }
+        : { ret: 200, data: { tick_list: data.symbol_list } },
+    )
+  })
+  const r = await market('quote', { symbols: ['Apple', 'BAD.US'] })
+  assert.equal(r.results[0].data[0].code, 'AAPL.US')
+  assert.equal(r.results[1].error.reason, 'symbol')
+})
+test('rate limits never trigger per-symbol retries', async (t) => {
+  process.env.ALLTICK_API_KEY = '{{SECRET_tvtusks2}}'
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({ ret: 429 }))
+  const r = await market('quote', { symbols: ['Apple', '腾讯'] })
+  assert.equal(r.error.reason, 'rate_limit')
+  assert.equal(mock.mock.callCount(), 1)
+})

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "co.alltick/market-data",
+  "description": "Read-only AllTick market data, symbol routing and API diagnostics over local stdio.",
+  "repository": { "url": "https://github.com/AllTick-Official/alltick-ai", "source": "github" },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "alltick-mcp-server",
+      "version": "1.0.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "ALLTICK_API_KEY",
+          "description": "Optional for offline tools. Required for live market data.",
+          "isSecret": true,
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

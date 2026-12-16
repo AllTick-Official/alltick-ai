@@ -1,0 +1,173 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import { credential, sanitize, safeText } from './redaction.js'
+import { resolveSymbol } from './routing.js'
+import { spec, type Endpoint, type Interval } from './spec.js'
+import { diagnose } from './diagnose.js'
+
+type Item = { code: string; interval?: Interval }
+export type Request = {
+  symbols?: string[]
+  items?: Item[]
+  interval?: Interval
+  limit?: number
+  end?: number
+  exchange?: string
+  page?: number
+  size?: number
+}
+const queues = new Map<string, Promise<void>>()
+async function paced<T>(key: string, fn: () => Promise<T>) {
+  const id = createHash('sha256').update(key).digest('hex')
+  const result = (queues.get(id) ?? Promise.resolve()).then(fn)
+  const next = result
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(() => wait(spec.limits.paceMs))
+  queues.set(id, next)
+  void next.then(() => {
+    if (queues.get(id) === next) queues.delete(id)
+  })
+  return result
+}
+function integer(n: number, max = Number.MAX_SAFE_INTEGER, min = 1) {
+  if (!Number.isSafeInteger(n) || n < min || n > max) throw new Error('invalid_number')
+  return n
+}
+function bar(item: Item, req: Request, batch: boolean) {
+  const interval = item.interval ?? req.interval ?? '1d'
+  if (!Object.hasOwn(spec.intervals, interval)) throw new Error('invalid_interval')
+  return {
+    code: item.code,
+    kline_type: spec.intervals[interval],
+    kline_timestamp_end: batch ? 0 : integer(req.end ?? 0, Number.MAX_SAFE_INTEGER, 0),
+    query_kline_num: batch ? spec.limits.batchBars : integer(req.limit ?? 50, spec.limits.bars),
+    adjust_type: 0,
+  }
+}
+function provenance(source: string, trace?: unknown) {
+  return {
+    source,
+    readOnly: true,
+    fetchedAt: new Date().toISOString(),
+    traceId: typeof trace === 'string' ? safeText(trace) : null,
+  }
+}
+async function request(name: Endpoint, req: Request, items: Item[], key: string) {
+  const ep = spec.endpoints[name],
+    halt = name === 'halts'
+  let path = ep.path
+  let body: string | undefined
+  if (halt) {
+    const exchange = req.exchange ?? 'nasdaq'
+    if (!spec.exchanges.includes(exchange)) throw new Error('invalid_exchange')
+    path = path
+      .replace('{exchange}', exchange)
+      .replace('{page}', String(integer(req.page ?? 1)))
+      .replace('{size}', String(integer(req.size ?? 10)))
+  } else {
+    path = path.replace('{market}', resolveSymbol(items[0].code).http)
+    const data =
+      name === 'kline'
+        ? bar(items[0], req, false)
+        : name === 'batch-kline'
+          ? { data_list: items.map((i) => bar(i, req, true)) }
+          : { symbol_list: items.map(({ code }) => ({ code })) }
+    body = JSON.stringify({ trace: randomUUID(), data })
+  }
+  const source = spec.origin + path,
+    url = new URL(source)
+  if (ep.input === 'query') {
+    url.searchParams.set('query', body!)
+    body = undefined
+  }
+  return paced(key, async () => {
+    try {
+      const response = await fetch(url, {
+        method: ep.method,
+        headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(spec.limits.timeoutMs),
+      })
+      const json = await response.json().catch(() => null)
+      const meta = provenance(source, json?.trace)
+      const rows = halt ? json?.data : json?.data?.[ep.result]
+      if (!response.ok || !(halt ? json?.success === true : json?.ret === 200) || !Array.isArray(rows)) {
+        return {
+          ...meta,
+          error: diagnose({
+            httpStatus: response.status,
+            ret: typeof json?.ret === 'number' ? json.ret : undefined,
+            message: typeof json?.msg === 'string' ? json.msg : '',
+          }),
+        }
+      }
+      const missing =
+        halt || name === 'kline'
+          ? []
+          : items
+              .filter(
+                (i) =>
+                  !rows.some(
+                    (row) =>
+                      row?.code === i.code ||
+                      row?.symbol === i.code ||
+                      (name === 'stock-info' && row?.symbol === i.code.split('.')[0]),
+                  ),
+              )
+              .map((i) => i.code)
+      return {
+        ...meta,
+        data: sanitize(rows),
+        ...(name === 'kline' ? { code: items[0].code, interval: req.interval ?? '1d' } : {}),
+        ...(halt
+          ? {
+              totalCount: typeof json.totalCount === 'number' ? json.totalCount : undefined,
+              timestamp: typeof json.timestamp === 'string' ? safeText(json.timestamp) : undefined,
+            }
+          : {}),
+        ...(missing.length ? { missing } : {}),
+      }
+    } catch {
+      return { ...provenance(source), error: { reason: 'network_or_timeout' } }
+    }
+  })
+}
+export async function market(name: Endpoint, req: Request = {}) {
+  const key = credential()
+  if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
+  if (name === 'halts') return request(name, req, [], key)
+  const items: Item[] = req.items ?? req.symbols?.map((code) => ({ code })) ?? []
+  integer(items.length, name === 'kline' ? 1 : spec.limits.symbols)
+  const groups = new Map<string, Item[]>()
+  const results: Record<string, unknown>[] = []
+  for (const [index, item] of items.entries()) {
+    try {
+      const resolved = resolveSymbol(item.code)
+      if (name === 'stock-info' && !resolved.equity) throw new Error()
+      const group = groups.get(resolved.http) ?? []
+      group.push({ ...item, code: resolved.code })
+      groups.set(resolved.http, group)
+    } catch {
+      results.push({ ...provenance(spec.origin), index, error: 'invalid_or_unsupported_symbol' })
+    }
+  }
+  for (const group of groups.values()) {
+    const result = await request(name, req, group, key)
+    if (
+      group.length > 1 &&
+      'error' in result &&
+      'httpStatus' in result.error &&
+      [200, 400].includes(result.error.httpStatus ?? 0) &&
+      (result.error.reason === 'symbol' ||
+        (result.error.httpStatus === 400 && result.error.reason === 'request'))
+    ) {
+      for (const item of group)
+        results.push({ symbol: item.code, ...(await request(name, req, [item], key)) })
+    } else results.push(result)
+  }
+  return results.length === 1 ? results[0] : { ...provenance(spec.origin), results }
+}

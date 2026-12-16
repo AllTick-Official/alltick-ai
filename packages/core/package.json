@@ -1,0 +1,10 @@
+{
+  "name": "@alltick/core",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "exports": {
+    "types": "./src/index.ts",
+    "default": "./dist/index.js"
+  }
+}

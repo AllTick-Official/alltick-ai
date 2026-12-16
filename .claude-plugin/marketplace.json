@@ -1,0 +1,15 @@
+{
+  "name": "alltick-official",
+  "owner": { "name": "AllTick" },
+  "plugins": [
+    {
+      "name": "alltick-market-data",
+      "source": "./",
+      "version": "1.0.0",
+      "description": "AllTick market data integration and read-only verification",
+      "strict": false,
+      "skills": ["./skills/alltick-market-data"]
+    }
+  ],
+  "metadata": { "description": "AllTick API integration and read-only market data skills" }
+}

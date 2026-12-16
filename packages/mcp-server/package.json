@@ -1,0 +1,29 @@
+{
+  "name": "alltick-mcp-server",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Local read-only AllTick market data and integration tools for MCP clients",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AllTick-Official/alltick-ai.git",
+    "directory": "packages/mcp-server"
+  },
+  "mcpName": "co.alltick/market-data",
+  "bin": {
+    "alltick-mcp-server": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=22.4.0"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "server.json"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^4.2.0"
+  }
+}

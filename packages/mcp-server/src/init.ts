@@ -1,0 +1,74 @@
+import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { parse, modify, applyEdits, type ParseError } from 'jsonc-parser/lib/esm/main.js'
+import { parse as toml } from 'smol-toml'
+const paths = {
+  cursor: '.cursor/mcp.json',
+  claude: '.mcp.json',
+  vscode: '.vscode/mcp.json',
+  codex: join(homedir(), '.codex/config.toml'),
+}
+export function init(client: string, yes = false) {
+  if (!Object.hasOwn(paths, client)) throw new Error()
+  const path = paths[client as keyof typeof paths]
+  if (lstatSync(dirname(path), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error()
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (stat && !stat.isFile()) throw new Error()
+  const old = stat ? readFileSync(path, 'utf8') : ''
+  let next: string, addition: string
+  if (client === 'codex') {
+    addition =
+      '[mcp_servers.alltick]\ncommand = "npx"\nargs = ["-y", "alltick-mcp-server"]\nenv_vars = ["ALLTICK_API_KEY"]\n'
+    next = old + '\n' + addition
+    toml(next)
+  } else {
+    const root = client === 'vscode' ? 'servers' : 'mcpServers'
+    const entry = {
+      ...(client === 'cursor' ? {} : { type: 'stdio' }),
+      command: 'npx',
+      args: ['-y', 'alltick-mcp-server'],
+      env: { ALLTICK_API_KEY: client === 'claude' ? '${ALLTICK_API_KEY:-}' : '${env:ALLTICK_API_KEY}' },
+    }
+    const errors: ParseError[] = []
+    const json = old.trim() ? old : '{}'
+    const config = parse(json, errors, { allowTrailingComma: true })
+    const object = (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o)
+    if (
+      errors.length ||
+      !object(config) ||
+      (root in config && (!object(config[root]) || 'alltick' in config[root]))
+    )
+      throw new Error()
+    next = applyEdits(
+      json,
+      modify(json, [root, 'alltick'], entry, { formattingOptions: { insertSpaces: true, tabSize: 2 } }),
+    )
+    addition = JSON.stringify({ [root]: { alltick: entry } }, null, 2)
+  }
+  if (!yes) {
+    console.log(
+      '+++ ' +
+        path +
+        '\n' +
+        addition
+          .trim()
+          .split('\n')
+          .map((line) => '+ ' + line)
+          .join('\n'),
+    )
+    return
+  }
+  mkdirSync(dirname(path), { recursive: true })
+  const temp = path + '.' + randomUUID()
+  try {
+    writeFileSync(temp, next, { mode: 0o600, flag: 'wx' })
+    if (stat ? readFileSync(path, 'utf8') !== old : lstatSync(path, { throwIfNoEntry: false }))
+      throw new Error()
+    renameSync(temp, path)
+  } finally {
+    rmSync(temp, { force: true })
+  }
+  console.log('Added alltick to ' + path)
+}

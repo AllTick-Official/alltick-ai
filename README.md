@@ -197,14 +197,14 @@ All 5 offline tools (API docs, endpoint specs, symbol resolution, static verific
 
 To unlock live quotes, candles, order books, stock info, trading halts, and WebSocket sampling:
 
-1. Register free at **[alltick.co/register](https://alltick.co/register)** and create an API token in `/dashboard`.
+1. Register free at **[alltick.co/register](https://alltick.co/register)** and copy your API key in `/dashboard`.
 2. Export `ALLTICK_API_KEY` in your shell profile (`~/.zshrc` or `~/.bashrc`) or your MCP host's secret manager:
 
 ```sh
 export ALLTICK_API_KEY="your-api-key"
 ```
 
-Never hardcode a plaintext key in a repository `mcp.json`, CLI argument, or chat prompt. Existing setups using `ALLTICK_API_TOKEN` continue to work as fallback.
+Never hardcode a plaintext API key in a repository `mcp.json`, CLI argument, or chat prompt.
 
 ### Step 3. Restart &amp; verify
 
@@ -255,7 +255,7 @@ node scripts/alltick.mjs verify             # Live check (uses ALLTICK_API_KEY)
 
 ## Security, Credentials &amp; Rate Limits
 
-- **Credentials**: The local process reads `ALLTICK_API_KEY` from your environment (`ALLTICK_API_TOKEN` is accepted as fallback). Live requests send the key only to AllTick over HTTPS (`X-API-Key` header) or WSS (`token` query parameter). Never pass a key in CLI arguments, prompts, or committed configs.
+- **Credentials**: The local process reads `ALLTICK_API_KEY` from your environment. Live requests send the key only to AllTick over HTTPS (`X-API-Key` header) or WSS (`token` query parameter). Never pass a key in CLI arguments, prompts, or committed configs.
 - **Per-process pacing**: Requests sharing one credential are serialized inside a single process (`1100 ms` between ordinary calls; `60000 ms` between trading-status calls), capped at `20` symbols per request and `500` bars per candle call. Actual quota and concurrency follow your AllTick account plan.
 - **Data fidelity**: Live results report source and fetch time separately from exchange timestamps. Trace IDs may be `null`; empty arrays and missing symbols are preserved verbatim.
 - **Streaming**: Bounded WebSocket sampling (`≤ 30s` or `≤ 100` events) is provided in the [Agent Skill](skills/alltick-market-data/SKILL.md), keeping the MCP server strictly request/response.

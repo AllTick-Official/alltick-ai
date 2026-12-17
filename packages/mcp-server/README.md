@@ -48,7 +48,7 @@ The 5 offline tools (API docs, endpoint specs, symbol routing, static code check
 
 To unlock live quotes, candles, order books, stock info, and trading halts:
 
-1. Register free at **[alltick.co/register](https://alltick.co/register)** and create an API token in `/dashboard`.
+1. Register free at **[alltick.co/register](https://alltick.co/register)** and copy your API key in `/dashboard`.
 2. Export `ALLTICK_API_KEY` in your shell profile (`~/.zshrc` or `~/.bashrc`) or your MCP host's secret manager:
 
 ```sh
@@ -98,7 +98,7 @@ Setting `"live": true` on `verify_connection` performs one read-only quote check
 
 ## Credentials, Security &amp; Rate Limits
 
-- **Environment-only auth**: Reads `ALLTICK_API_KEY` from the local environment (`ALLTICK_API_TOKEN` accepted as fallback). Never paste secrets into prompts, tool arguments, or committed config files.
+- **Environment-only auth**: Reads `ALLTICK_API_KEY` from the local environment. Never paste secrets into prompts, tool arguments, or committed config files.
 - **Scoped transmission**: Live requests send credentials only to AllTick over HTTPS (`X-API-Key` header) or WSS (`token` query parameter).
 - **Per-process pacing**: Calls sharing one credential serialize inside a single process (`1100 ms` between ordinary calls; `60000 ms` between trading-status calls), capped at `20` symbols per request and `500` bars per candle call. Account-level quotas follow your AllTick plan.
 

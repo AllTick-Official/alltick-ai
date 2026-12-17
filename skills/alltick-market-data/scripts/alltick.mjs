@@ -41,29 +41,67 @@ var alltick_api_default = {
     \u817E\u8BAF: "700.HK",
     \u817E\u8BAF\u63A7\u80A1: "700.HK",
     Tencent: "700.HK",
+    \u30C6\u30F3\u30BB\u30F3\u30C8: "700.HK",
     \u82F9\u679C: "AAPL.US",
     Apple: "AAPL.US",
     AAPL: "AAPL.US",
+    \u30A2\u30C3\u30D7\u30EB: "AAPL.US",
+    \u7279\u65AF\u62C9: "TSLA.US",
+    Tesla: "TSLA.US",
+    \u30C6\u30B9\u30E9: "TSLA.US",
+    \u82F1\u4F1F\u8FBE: "NVDA.US",
+    Nvidia: "NVDA.US",
+    \u30A8\u30CC\u30D3\u30C7\u30A3\u30A2: "NVDA.US",
+    \u963F\u91CC\u5DF4\u5DF4: "9988.HK",
+    Alibaba: "9988.HK",
+    \u30A2\u30EA\u30D0\u30D0: "9988.HK",
     \u8305\u53F0: "600519.SH",
     \u8D35\u5DDE\u8305\u53F0: "600519.SH",
+    \u8CB4\u5DDE\u8305\u53F0: "600519.SH",
     Moutai: "600519.SH",
+    \u30DE\u30AA\u30BF\u30A4: "600519.SH",
     \u9EC4\u91D1: "GOLD",
     XAUUSD: "GOLD",
     Gold: "GOLD",
+    \u30B4\u30FC\u30EB\u30C9: "GOLD",
+    \u91D1: "GOLD",
     \u767D\u94F6: "Silver",
     XAGUSD: "Silver",
     Silver: "Silver",
+    \u30B7\u30EB\u30D0\u30FC: "Silver",
+    \u9280: "Silver",
     BTC: "BTCUSDT",
     \u6BD4\u7279\u5E01: "BTCUSDT",
     Bitcoin: "BTCUSDT",
+    \u30D3\u30C3\u30C8\u30B3\u30A4\u30F3: "BTCUSDT",
     ETH: "ETHUSDT",
+    \u4EE5\u592A\u574A: "ETHUSDT",
+    Ethereum: "ETHUSDT",
+    \u30A4\u30FC\u30B5\u30EA\u30A2\u30E0: "ETHUSDT",
     "EUR/USD": "EURUSD",
     \u6B27\u5143\u7F8E\u5143: "EURUSD",
+    \u30E6\u30FC\u30ED\u30C9\u30EB: "EURUSD",
+    \u7F8E\u5143\u65E5\u5143: "USDJPY",
+    \u30C9\u30EB\u5186: "USDJPY",
+    \u82F1\u9551\u7F8E\u5143: "GBPUSD",
+    \u30DD\u30F3\u30C9\u30C9\u30EB: "GBPUSD",
     \u6052\u751F\u6307\u6570: "HSI.HK",
+    \u30CF\u30F3\u30BB\u30F3\u6307\u6570: "HSI.HK",
     \u6807\u666E500: ".SPX.US",
     "S&P 500": ".SPX.US",
+    "S&P500": ".SPX.US",
+    \u7C73\u56FD500: ".SPX.US",
     \u9053\u743C\u65AF: ".DJI.US",
-    \u7EB3\u65AF\u8FBE\u514B\u7EFC\u5408\u6307\u6570: ".IXIC.US"
+    \u30C0\u30A6\u5E73\u5747: ".DJI.US",
+    NY\u30C0\u30A6: ".DJI.US",
+    \u7EB3\u65AF\u8FBE\u514B: ".IXIC.US",
+    \u7EB3\u6307: ".IXIC.US",
+    \u7EB3\u65AF\u8FBE\u514B\u7EFC\u5408\u6307\u6570: ".IXIC.US",
+    \u30CA\u30B9\u30C0\u30C3\u30AF: ".IXIC.US",
+    \u30CA\u30B9\u30C0\u30C3\u30AF\u7DCF\u5408: ".IXIC.US",
+    \u65E5\u7ECF225: "JP225",
+    "Nikkei 225": "JP225",
+    \u65E5\u7D4C225: "JP225"
   },
   intervals: {
     "1m": 1,
@@ -219,23 +257,25 @@ var alltick_api_default = {
     }
   },
   searchTerms: {
-    kline: ["k\u7EBF", "k-line", "k\u7EBF\u56FE", "\u8721\u70DB", "\u5386\u53F2\u884C\u60C5", "candlestick"],
-    "batch-kline": ["\u6279\u91CF", "\u6279\u91CFk\u7EBF", "batch kline"],
-    quote: ["\u884C\u60C5", "\u62A5\u4EF7", "\u6700\u65B0\u4EF7", "\u5B9E\u65F6", "quotes"],
-    halts: ["\u505C\u590D\u724C", "\u505C\u724C", "\u590D\u724C", "trading status", "suspension"],
-    depth: ["\u76D8\u53E3", "\u6DF1\u5EA6", "\u8BA2\u5355\u7C3F", "orderbook"],
-    "stock-info": ["\u80A1\u7968", "\u4E2A\u80A1", "\u80A1\u672C", "\u80A1\u7968\u8D44\u6599", "stock info"],
-    ws: ["\u5FC3\u8DF3", "\u63A8\u9001", "\u8BA2\u9605", "websocket"],
-    limits: ["\u9650\u6D41", "\u9650\u9891", "\u9891\u7387", "\u5957\u9910", "rate limit"],
-    errors: ["\u9519\u8BEF\u7801", "\u62A5\u9519", "\u8BCA\u65AD"],
-    routing: ["\u8DEF\u7531", "\u4EE3\u7801\u8868", "\u6807\u7684"]
+    kline: ["k\u7EBF", "k-line", "k\u7EBF\u56FE", "\u8721\u70DB", "\u5386\u53F2\u884C\u60C5", "candlestick", "k\u30E9\u30A4\u30F3", "\u30ED\u30FC\u30BD\u30AF\u8DB3", "\u5C65\u6B74", "\u30D2\u30B9\u30C8\u30EA\u30AB\u30EB"],
+    "batch-kline": ["\u6279\u91CF", "\u6279\u91CFk\u7EBF", "batch kline", "\u4E00\u62ECk\u30E9\u30A4\u30F3", "\u30D0\u30C3\u30C1"],
+    quote: ["\u884C\u60C5", "\u62A5\u4EF7", "\u6700\u65B0\u4EF7", "\u5B9E\u65F6", "quotes", "\u76F8\u5834", "\u682A\u4FA1", "\u6700\u65B0\u4FA1\u683C", "\u6C17\u914D"],
+    halts: ["\u505C\u590D\u724C", "\u505C\u724C", "\u590D\u724C", "trading status", "suspension", "\u58F2\u8CB7\u505C\u6B62", "\u53D6\u5F15\u505C\u6B62", "\u518D\u958B"],
+    depth: ["\u76D8\u53E3", "\u6DF1\u5EA6", "\u8BA2\u5355\u7C3F", "orderbook", "\u677F\u60C5\u5831", "\u30AA\u30FC\u30C0\u30FC\u30D6\u30C3\u30AF"],
+    "stock-info": ["\u80A1\u7968", "\u4E2A\u80A1", "\u80A1\u672C", "\u80A1\u7968\u8D44\u6599", "stock info", "\u9298\u67C4\u60C5\u5831", "\u682A\u5F0F\u60C5\u5831", "\u57FA\u672C\u60C5\u5831"],
+    ws: ["\u5FC3\u8DF3", "\u63A8\u9001", "\u8BA2\u9605", "websocket", "\u30CF\u30FC\u30C8\u30D3\u30FC\u30C8", "\u30B9\u30C8\u30EA\u30FC\u30E0", "\u8CFC\u8AAD"],
+    limits: ["\u9650\u6D41", "\u9650\u9891", "\u9891\u7387", "\u5957\u9910", "rate limit", "\u30EC\u30FC\u30C8\u5236\u9650", "\u5236\u9650", "\u30D7\u30E9\u30F3"],
+    errors: ["\u9519\u8BEF\u7801", "\u62A5\u9519", "\u8BCA\u65AD", "\u30A8\u30E9\u30FC", "\u30A8\u30E9\u30FC\u30B3\u30FC\u30C9", "\u8A3A\u65AD"],
+    routing: ["\u8DEF\u7531", "\u4EE3\u7801\u8868", "\u6807\u7684", "\u30EB\u30FC\u30C6\u30A3\u30F3\u30B0", "\u9298\u67C4\u30B3\u30FC\u30C9", "\u30A8\u30A4\u30EA\u30A2\u30B9"]
   }
 };
 
 // packages/core/src/routing.ts
-var aliases = new Map(Object.entries(alltick_api_default.aliases).map(([name, code]) => [name.toUpperCase(), code]));
+var aliases = new Map(
+  Object.entries(alltick_api_default.aliases).map(([name, code]) => [name.normalize("NFKC").toUpperCase(), code])
+);
 function resolveSymbol(input) {
-  const upper = input.trim().toUpperCase();
+  const upper = input.normalize("NFKC").trim().toUpperCase();
   const code = aliases.get(upper) ?? aliases.get(upper.replace("/", "")) ?? upper.replace(/^([A-Z]{3})\/([A-Z]{3,4})$/, "$1$2").replace(/^0+(\d+\.HK)$/, "$1");
   if (!/^\.?[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(code) || code.length > 40)
     throw new Error("invalid_symbol");

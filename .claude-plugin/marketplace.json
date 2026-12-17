@@ -7,7 +7,7 @@
     {
       "name": "alltick-market-data",
       "source": "./",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "AllTick market data integration and read-only verification",
       "skills": ["./skills/alltick-market-data"]
     }

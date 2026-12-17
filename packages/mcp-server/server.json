@@ -3,12 +3,12 @@
   "name": "co.alltick/market-data",
   "description": "Read-only AllTick market data, symbol routing and API diagnostics over local stdio.",
   "repository": { "url": "https://github.com/AllTick-Official/alltick-ai", "source": "github" },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "alltick-mcp-server",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {

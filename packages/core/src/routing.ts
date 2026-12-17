@@ -1,7 +1,9 @@
 import { spec } from './spec.js'
-const aliases = new Map(Object.entries(spec.aliases).map(([name, code]) => [name.toUpperCase(), code]))
+const aliases = new Map(
+  Object.entries(spec.aliases).map(([name, code]) => [name.normalize('NFKC').toUpperCase(), code]),
+)
 export function resolveSymbol(input: string) {
-  const upper = input.trim().toUpperCase()
+  const upper = input.normalize('NFKC').trim().toUpperCase()
   const code =
     aliases.get(upper) ??
     aliases.get(upper.replace('/', '')) ??

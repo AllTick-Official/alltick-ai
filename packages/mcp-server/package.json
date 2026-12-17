@@ -1,6 +1,6 @@
 {
   "name": "alltick-mcp-server",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "license": "MIT",
   "description": "Local read-only AllTick market data and integration tools for MCP clients",

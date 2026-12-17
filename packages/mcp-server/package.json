@@ -11,7 +11,7 @@
   },
   "mcpName": "co.alltick/market-data",
   "bin": {
-    "alltick-mcp-server": "./dist/index.js"
+    "alltick-mcp-server": "dist/index.js"
   },
   "engines": {
     "node": ">=22.4.0"

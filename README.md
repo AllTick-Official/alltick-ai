@@ -14,15 +14,24 @@
   </p>
 
   <p>
+    <a href="https://www.npmjs.com/package/alltick-mcp-server"><img src="https://img.shields.io/npm/v/alltick-mcp-server?style=flat-square&color=2563EB" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.4.0-339933?style=flat-square" alt="Node.js >= 22.4.0" />
     <img src="https://img.shields.io/badge/Mode-Read--Only-2563EB?style=flat-square" alt="Read-Only" />
     <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="MIT License" />
   </p>
 
   <p>
+    <a href="https://glama.ai/mcp/servers/AllTick-Official/alltick-ai">
+      <img width="380" height="200" src="https://glama.ai/mcp/servers/AllTick-Official/alltick-ai/badge" alt="AllTick Market Data MCP server on Glama" />
+    </a>
+  </p>
+
+  <p>
     <a href="https://alltick.co/ai"><strong>AllTick AI Hub</strong></a> ·
     <a href="https://alltick.co/apis/en">API Docs</a> ·
     <a href="https://alltick.co/register">Get Free API Key</a> ·
+    <a href="https://glama.ai/mcp/servers/AllTick-Official/alltick-ai">Glama Listing</a> ·
+    <a href="https://www.skills.sh/alltick-official/alltick-ai/alltick-market-data">skills.sh</a> ·
     <a href="packages/mcp-server/README.md">MCP Package Docs</a> ·
     <a href="skills/alltick-market-data/SKILL.md">SKILL.md</a>
   </p>

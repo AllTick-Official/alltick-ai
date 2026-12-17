@@ -33,7 +33,7 @@ JSON body
 
 `GET /{market}/v1/kline`
 
-Historical candles for one code. End 0 selects latest.. Read data.kline_list.
+Historical candles for one code. End 0 selects latest. Read data.kline_list.
 
 Recommended: GET /{market}/v1/kline?query=<encodedJSON>. The server also accepts the path form GET /{market}/v1/kline/{encodedJSON}, but prefer the query parameter.
 

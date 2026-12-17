@@ -17,7 +17,7 @@ const endpoints = Object.entries(spec.endpoints)
     return [
       '## ' + name,
       '`' + e.method + ' ' + e.path + '`',
-      e.description + '. Read ' + (e.input === 'path' ? e.result : 'data.' + e.result) + '.',
+      e.description.replace(/\.?$/, '. Read ') + (e.input === 'path' ? e.result : 'data.' + e.result) + '.',
       ...(e.pathNote ? [e.pathNote] : []),
       e.input === 'path'
         ? 'Exchanges: ' +
@@ -98,7 +98,7 @@ for (const [name, [title, ...sections]] of Object.entries(refs)) {
 }
 if (!check) mkdirSync('dist', { recursive: true })
 const summary =
-  '# AllTick market data\n\n> Read-only REST v1 and WebSocket integration. Use the ALLTICK_API_KEY environment variable for live calls.\n\n## References\n\n' +
+  '# AllTick market data\n\n> Read-only REST v1 and WebSocket market data integration. Offline docs and symbol routing need no key; for live calls, get a free API key at https://alltick.co/register and set ALLTICK_API_KEY in your environment (never commit plaintext keys).\n\n## References\n\n' +
   [...Object.keys(refs), 'integration-recipes']
     .map(
       (name) =>

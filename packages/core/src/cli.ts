@@ -43,6 +43,12 @@ async function run() {
   if (v.help || !cmd)
     return {
       choices,
+      auth: {
+        envVar: 'ALLTICK_API_KEY',
+        fallbackEnvVar: 'ALLTICK_API_TOKEN',
+        registerUrl: 'https://alltick.co/register',
+        offlineCommands: ['verify --offline', 'resolve'],
+      },
       usage:
         'alltick.mjs verify [--offline] | resolve SYMBOL... | quote SYMBOL... | kline CODE [--interval 1d --limit 50 --end 0] | batch-kline CODE:1d,CODE:1h | depth SYMBOL... | stock-info SYMBOL... | halts [--exchange nasdaq --page 1 --size 10] | stream SYMBOL... [--channel trade --seconds 5 --max-events 10]',
     }

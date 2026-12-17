@@ -5,6 +5,12 @@ import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 const bin = resolve('packages/mcp-server/dist/index.js')
+test('--help prints usage, ALLTICK_API_KEY and registration URL', () => {
+  const r = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8', env: {} })
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /ALLTICK_API_KEY/)
+  assert.match(r.stdout, /https:\/\/alltick\.co\/register/)
+})
 for (const [client, path] of Object.entries({
   cursor: '.cursor/mcp.json',
   claude: '.mcp.json',
@@ -24,12 +30,23 @@ for (const [client, path] of Object.entries({
     const preview = run('--dry-run', '--yes')
     assert.equal(preview.status, 0)
     assert.match(preview.stdout, /alltick-mcp-server/)
+    assert.match(preview.stdout, /ALLTICK_API_KEY/)
+    assert.match(preview.stdout, /https:\/\/alltick\.co\/register/)
     assert.doesNotMatch(preview.stdout, /private-sentinel/)
     assert.ok(!existsSync(file))
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, client === 'codex' ? 'model = "existing-secret"' : '{"other":"existing-secret"}')
-    assert.doesNotMatch(run('--dry-run').stdout, /existing-secret/)
-    assert.equal(run('--yes').status, 0)
+    const dryRun = run('--dry-run')
+    assert.equal(dryRun.status, 0)
+    assert.match(dryRun.stdout, /ALLTICK_API_KEY/)
+    assert.match(dryRun.stdout, /https:\/\/alltick\.co\/register/)
+    assert.doesNotMatch(dryRun.stdout, /existing-secret|private-sentinel/)
+    const applied = run('--yes')
+    assert.equal(applied.status, 0)
+    assert.match(applied.stdout, /Added alltick to/)
+    assert.match(applied.stdout, /ALLTICK_API_KEY/)
+    assert.match(applied.stdout, /https:\/\/alltick\.co\/register/)
+    assert.doesNotMatch(applied.stdout, /existing-secret|private-sentinel/)
     const written = readFileSync(file, 'utf8')
     assert.match(written, /existing-secret/)
     assert.match(written, /ALLTICK_API_KEY/)

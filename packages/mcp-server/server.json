@@ -3,17 +3,17 @@
   "name": "co.alltick/market-data",
   "description": "Read-only AllTick market data, symbol routing and API diagnostics over local stdio.",
   "repository": { "url": "https://github.com/AllTick-Official/alltick-ai", "source": "github" },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "alltick-mcp-server",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
           "name": "ALLTICK_API_KEY",
-          "description": "Optional for offline tools. Required for live market data.",
+          "description": "Optional for offline tools. Required for live market data (free key at https://alltick.co/register).",
           "isSecret": true,
           "isRequired": false
         }

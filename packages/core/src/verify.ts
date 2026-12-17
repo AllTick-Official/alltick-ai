@@ -1,5 +1,5 @@
 import { credential } from './redaction.js'
-import { market } from './client.js'
+import { credentialGuidance, market } from './client.js'
 import { spec } from './spec.js'
 
 const legacy = spec.legacy.map((path) => path.split('/{')[0])
@@ -56,12 +56,7 @@ export async function verify(snippet = '', live = true) {
   return {
     configured,
     issues: [...issues],
-    ...(!configured
-      ? {
-          nextStep:
-            'Register at https://alltick.co/register and set ALLTICK_API_KEY in the server environment.',
-        }
-      : {}),
+    ...(!configured ? credentialGuidance : {}),
     live: live && configured ? await market('quote', { symbols: ['AAPL.US'] }) : null,
   }
 }

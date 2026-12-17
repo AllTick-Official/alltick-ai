@@ -75,6 +75,20 @@ function provenance(source: string, trace?: unknown) {
     traceId: typeof trace === 'string' ? safeText(trace) : null,
   }
 }
+export const credentialGuidance = {
+  envVar: 'ALLTICK_API_KEY',
+  fallbackEnvVar: 'ALLTICK_API_TOKEN',
+  registerUrl: 'https://alltick.co/register',
+  nextStep:
+    'Get a free API key at https://alltick.co/register, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), and restart your client.',
+} as const
+export function missingCredential(source: string = spec.origin) {
+  return {
+    ...provenance(source),
+    error: 'missing_credential' as const,
+    ...credentialGuidance,
+  }
+}
 async function request(name: Endpoint, req: Request, items: Item[], key: string) {
   const ep = spec.endpoints[name],
     halt = name === 'halts'
@@ -160,7 +174,7 @@ async function request(name: Endpoint, req: Request, items: Item[], key: string)
 export async function market(name: Endpoint, req: Request = {}) {
   const key = credential()
   if (name === 'halts') {
-    if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
+    if (!key) return missingCredential()
     return request(name, req, [], key)
   }
   const items: Item[] = req.items ?? req.symbols?.map((code) => ({ code })) ?? []
@@ -182,7 +196,7 @@ export async function market(name: Endpoint, req: Request = {}) {
     group.push({ ...item, code: resolved.code })
     groups.set(resolved.http, group)
   }
-  if (!key) return { ...provenance(spec.origin), error: 'missing_credential' }
+  if (!key) return missingCredential()
   for (const group of groups.values()) {
     const result = await request(name, req, group, key)
     if (

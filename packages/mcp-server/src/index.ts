@@ -16,7 +16,20 @@ try {
   })
   if (values.help)
     console.log(
-      'alltick-mcp-server (local stdio)\nalltick-mcp-server init --client cursor|claude|codex|vscode [--dry-run | --yes]\n--help  --version',
+      [
+        'alltick-mcp-server (local read-only stdio MCP server)',
+        '',
+        'Usage:',
+        '  alltick-mcp-server                                                    Start stdio server',
+        '  alltick-mcp-server init --client cursor|claude|codex|vscode --dry-run Preview config diff',
+        '  alltick-mcp-server init --client cursor|claude|codex|vscode --yes     Write client config',
+        '  alltick-mcp-server --help | --version',
+        '',
+        'Auth:',
+        '  5 offline tools work immediately with no API key.',
+        '  5 live market data tools read ALLTICK_API_KEY from your environment (fallback: ALLTICK_API_TOKEN).',
+        '  Get a free API key at https://alltick.co/register',
+      ].join('\n'),
     )
   else if (values.version) console.log(pkg.version)
   else if (positionals.length === 1 && positionals[0] === 'init')

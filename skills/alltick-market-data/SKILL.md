@@ -17,15 +17,11 @@ Choose the shortest path to a verified answer.
 
 ## Start safely
 
-Run commands from the directory containing this file.
-The bundled script requires Node.js 22.4.0 or later and no package installation.
-Use a local shell that inherits credentials from a trusted secret manager.
-Never put a key in a prompt, command argument, snippet, config or committed file.
-Never inspect the whole environment or dump request headers.
-Use ALLTICK_API_KEY. ALLTICK_API_TOKEN is a fallback for older deployments.
-If neither is configured, continue with offline work.
-Explain how to set the variable privately when live data is necessary.
-Do not request the secret in chat.
+Run commands from the directory containing this file (requires Node.js 22.4.0+ with no package installation).
+
+- **Offline first (no key needed)**: `verify --offline`, `resolve`, code generation, and bundled reference lookups work immediately without an API key.
+- **Live data auth**: Live commands read `ALLTICK_API_KEY` from the local environment (`ALLTICK_API_TOKEN` accepted as fallback). Never put a key in a prompt, command argument, snippet, or committed config file, and never inspect full environment variables or dump request headers.
+- **Need a free key?**: If no key is set or a live command returns `missing_credential`, direct the user to register free at `https://alltick.co/register`, create a token in `/dashboard`, set it privately in their shell (`export ALLTICK_API_KEY="your-api-key"` in `~/.zshrc` or `~/.bashrc`) or secret manager, and retry. Never ask the user to paste a secret in chat.
 
 ~~~sh
 node scripts/alltick.mjs --help
@@ -33,11 +29,10 @@ node scripts/alltick.mjs verify --offline
 node scripts/alltick.mjs resolve Apple 腾讯 茅台 黄金 BTC EUR/USD
 ~~~
 
-Use verify without --offline only when a live check is appropriate.
-It requests one AAPL.US quote when configured.
-A passing quote confirms only that endpoint, instrument and credential at that time.
-An empty issues list covers only the checks performed.
-Never describe offline validation as successful authentication.
+Run `node scripts/alltick.mjs verify` (without `--offline`) only when a live check is needed.
+It requests one `AAPL.US` quote when configured.
+A passing quote confirms only that endpoint, instrument, and credential at that time.
+An empty `issues` list covers only the checks performed. Never describe offline validation as live authentication.
 
 ## Resolve the instrument
 
@@ -172,6 +167,7 @@ The optional MCP tools can search docs and diagnose sanitized inputs offline.
 
 - For 405, check the method, especially POST quote.
 - For 404, check market prefixes and halt path segments.
+- For missing_credential, direct the user to get a free key at https://alltick.co/register and export ALLTICK_API_KEY privately.
 - For authorization failures, verify the environment and account permissions privately.
 - For throttling, pause, reduce the request rate and check plan limits.
 - For a missing code, inspect routing, listing, subscription and session.

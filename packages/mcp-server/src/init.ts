@@ -11,6 +11,14 @@ const paths = {
   codex: join(homedir(), '.codex/config.toml'),
 }
 export class InitError extends Error {}
+function nextSteps(client: string, written: boolean) {
+  const steps = [
+    ...(written ? [] : ['Write this config: npx -y alltick-mcp-server init --client ' + client + ' --yes']),
+    'Restart your client — the 5 offline tools (docs, symbol routing, diagnostics) work immediately with no API key.',
+    'For live market data: get a free key at https://alltick.co/register, set ALLTICK_API_KEY in your environment (e.g. export ALLTICK_API_KEY="your-key" in ~/.zshrc or ~/.bashrc, or use your host secret manager — never commit plaintext keys), then restart your client.',
+  ]
+  return '\nNext steps:\n' + steps.map((step, i) => `  ${i + 1}. ${step}`).join('\n')
+}
 export function init(client: string, yes = false) {
   if (!Object.hasOwn(paths, client))
     throw new InitError('Choose --client ' + Object.keys(paths).join(', ') + '.')
@@ -63,7 +71,9 @@ export function init(client: string, yes = false) {
           .trim()
           .split('\n')
           .map((line) => '+ ' + line)
-          .join('\n'),
+          .join('\n') +
+        '\n' +
+        nextSteps(client, false),
     )
     return
   }
@@ -77,5 +87,5 @@ export function init(client: string, yes = false) {
   } finally {
     rmSync(temp, { force: true })
   }
-  console.log('Added alltick to ' + path)
+  console.log('Added alltick to ' + path + '\n' + nextSteps(client, true))
 }

@@ -14,11 +14,17 @@ async function connect(t, keyed) {
   t.after(() => client.close())
   return client
 }
-test('stdio discovery, annotations, prompts, resource and five keyless calls', async (t) => {
+test('stdio discovery, instructions, annotations, prompts, resource and five keyless calls', async (t) => {
   const c = await connect(t, false)
+  const instructions = c.getInstructions() ?? ''
+  assert.match(instructions, /https:\/\/alltick\.co\/register/)
+  assert.match(instructions, /\/dashboard/)
+  assert.match(instructions, /ALLTICK_API_KEY/)
+  assert.match(instructions, /ALLTICK_API_TOKEN/)
+  assert.match(instructions, /missing_credential/)
   const { tools } = await c.listTools()
   assert.equal(tools.length, 10)
-  for (const tool of tools)
+  for (const tool of tools) {
     assert.deepEqual(tool.annotations, {
       readOnlyHint: true,
       idempotentHint: true,
@@ -27,6 +33,11 @@ test('stdio discovery, annotations, prompts, resource and five keyless calls', a
         tool.name === 'verify_connection' ||
         (tool.name.startsWith('get_') && tool.name !== 'get_endpoint_spec'),
     })
+    if (tool.name.startsWith('get_') && tool.name !== 'get_endpoint_spec') {
+      assert.match(tool.description ?? '', /ALLTICK_API_KEY/)
+      assert.match(tool.description ?? '', /https:\/\/alltick\.co\/register/)
+    }
+  }
   assert.equal((await c.listPrompts()).prompts.length, 3)
   assert.ok(
     (await c.readResource({ uri: 'alltick://guide/routing-and-limits' })).contents[0].text.includes(
@@ -44,7 +55,25 @@ test('stdio discovery, annotations, prompts, resource and five keyless calls', a
     assert.ok(!r.isError && r.content[0].text.includes(expected), name)
     assert.doesNotMatch(JSON.stringify(r), /sample-key/)
   }
-  assert.ok((await c.callTool({ name: 'get_quotes', arguments: { symbols: ['AAPL.US'] } })).isError)
+  for (const [name, args] of [
+    ['get_quotes', { symbols: ['AAPL.US'] }],
+    ['get_klines', { mode: 'single', symbol: 'EURUSD', interval: '1h', limit: 3 }],
+    ['get_klines', { mode: 'batch', items: [{ code: 'AAPL.US', interval: '1d' }] }],
+    ['get_order_book', { symbols: ['AAPL.US'] }],
+    ['get_stock_info', { symbols: ['700.HK'] }],
+    ['get_trading_halts', { exchange: 'nasdaq', page: 1, size: 2 }],
+  ]) {
+    const r = await c.callTool({ name, arguments: args })
+    assert.equal(r.isError, true, name)
+    const body = r.structuredContent
+    assert.equal(body.error, 'missing_credential', name)
+    assert.equal(body.envVar, 'ALLTICK_API_KEY', name)
+    assert.equal(body.fallbackEnvVar, 'ALLTICK_API_TOKEN', name)
+    assert.equal(body.registerUrl, 'https://alltick.co/register', name)
+    assert.match(body.nextStep, /https:\/\/alltick\.co\/register/, name)
+    assert.match(body.nextStep, /ALLTICK_API_KEY/, name)
+    assert.doesNotMatch(JSON.stringify(r), /sample-key/)
+  }
 })
 test('real stdio with mock upstream for five data tools and both candle modes', async (t) => {
   const c = await connect(t, true)

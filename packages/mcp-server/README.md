@@ -6,26 +6,28 @@
 
 # alltick-mcp-server
 
-Official read-only [AllTick](https://alltick.co/) market data and API integration assistant over local MCP stdio. Bundles the shared TypeScript client and verified REST v1 / WebSocket contract with zero trading or account mutation capabilities.
+Official local stdio MCP server for read-only [AllTick](https://alltick.co/) market data, symbol routing, and REST v1 / WebSocket API integration. No trading or account changes.
 
 **[AllTick AI Hub](https://alltick.co/ai)** · **[API Docs](https://alltick.co/apis/en)** · **[GitHub Repository](https://github.com/AllTick-Official/alltick-ai)** · **[Get Free API Key](https://alltick.co/register)**
 
-- **Runtime**: Node.js `≥ 22.4.0` (the optional external `npx skills` CLI for installing the companion Agent Skill requires Node.js `≥ 22.20.0`).
+- **Runtime**: Node.js `≥ 22.4.0` (`npx skills` for the optional companion Agent Skill requires Node.js `≥ 22.20.0`).
 - **Transport**: Local stdio (`npx -y alltick-mcp-server`).
 
 ## Quick Start
 
-Configure supported clients from your project root (`cursor`, `claude`, `vscode`, or `codex`):
+### 1. Write your MCP client config
+
+Run from your project root (`cursor`, `claude`, `vscode`, or `codex`):
 
 ```sh
-# Preview config changes without writing files
+# Preview config changes without modifying files
 npx -y alltick-mcp-server init --client cursor --dry-run
 
-# Write config atomically (protects existing AllTick entries)
+# Write config atomically (never overwrites an existing alltick entry)
 npx -y alltick-mcp-server init --client cursor --yes
 ```
 
-Restart your client after updating the config. For **other stdio MCP clients** (Antigravity, Windsurf, Claude Desktop, OpenClaw, Hermes, Cline), add the minimal server entry below—offline tools work immediately without an `env` block, and live tools inherit `ALLTICK_API_KEY` from the host environment:
+Using another stdio MCP client (Antigravity, Windsurf, Claude Desktop, OpenClaw, Hermes, Cline)? Add this minimal entry—offline tools work without an `env` block, and live tools inherit `ALLTICK_API_KEY` from the host environment:
 
 ```json
 {
@@ -38,7 +40,29 @@ Restart your client after updating the config. For **other stdio MCP clients** (
 }
 ```
 
-See all per-client config templates (Cursor, VS Code, Claude Code, Codex) in the [GitHub README](https://github.com/AllTick-Official/alltick-ai#2-connect-local-mcp-stdio).
+See all per-client templates (Cursor, VS Code, Claude Code, Codex) in the [GitHub README](https://github.com/AllTick-Official/alltick-ai#manual-configuration).
+
+### 2. Get a free API key (optional for offline tools)
+
+The 5 offline tools (API docs, endpoint specs, symbol routing, static code check, error diagnosis) work immediately with no key.
+
+To unlock live quotes, candles, order books, stock info, and trading halts:
+
+1. Register free at **[alltick.co/register](https://alltick.co/register)** and create an API token in `/dashboard`.
+2. Export `ALLTICK_API_KEY` in your shell profile (`~/.zshrc` or `~/.bashrc`) or your MCP host's secret manager:
+
+```sh
+export ALLTICK_API_KEY="your-api-key"
+```
+
+Never hardcode a plaintext key into a repository `mcp.json` or paste it into chat prompts.
+
+### 3. Restart &amp; verify
+
+Restart your MCP client so it loads the config and environment, then run `verify_connection`:
+
+- **Offline check** (no key needed): `{"live": false}`
+- **Live check** (uses `ALLTICK_API_KEY`, fetches one `AAPL.US` quote): `{"live": true}`
 
 ## Tools (10 Read-Only)
 

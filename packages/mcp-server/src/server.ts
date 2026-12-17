@@ -3,8 +3,14 @@ import { spec } from '@alltick/core'
 import { onboarding } from './tools/onboarding.js'
 import { marketData } from './tools/market-data.js'
 import pkg from '../package.json' with { type: 'json' }
+const instructions = [
+  'Read-only AllTick market data and API integration server (no trading or account changes).',
+  'Offline tools (no API key needed): search_api_docs, get_endpoint_spec, resolve_symbol, verify_connection (with live: false), and diagnose_error work immediately.',
+  'Live market data tools (ALLTICK_API_KEY required; ALLTICK_API_TOKEN accepted as fallback): get_quotes, get_klines, get_order_book, get_stock_info, and get_trading_halts.',
+  'If the user has no key or a call returns missing_credential: tell them to get a free API key at https://alltick.co/register, create a token in /dashboard, set ALLTICK_API_KEY in their shell environment or MCP host secret store (never paste a key into chat prompts or commit plaintext keys to project JSON files), and restart their MCP client.',
+].join(' ')
 export function createServer() {
-  const server = new McpServer({ name: 'alltick-market-data', version: pkg.version })
+  const server = new McpServer({ name: 'alltick-market-data', version: pkg.version }, { instructions })
   onboarding(server)
   marketData(server)
   server.registerResource(

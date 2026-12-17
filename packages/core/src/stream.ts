@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { missingCredential } from './client.js'
 import { credential, sanitize } from './redaction.js'
 import { resolveSymbol } from './routing.js'
 import { spec } from './spec.js'
@@ -7,7 +8,6 @@ export function stream(symbols: string[], channel: 'trade' | 'depth' = 'trade', 
     list = symbols.map(resolveSymbol),
     cmd = spec.ws.commands
   if (
-    !key ||
     !list.length ||
     list.length > spec.limits.symbols ||
     list.some((i) => i.ws !== list[0].ws) ||
@@ -21,6 +21,7 @@ export function stream(symbols: string[], channel: 'trade' | 'depth' = 'trade', 
   )
     throw new Error('invalid_stream')
   const source = spec.origin.replace('https:', 'wss:') + '/' + list[0].ws
+  if (!key) return Promise.resolve(missingCredential(source))
   return new Promise((resolve) => {
     const socket = new WebSocket(source + '?token=' + encodeURIComponent(key))
     const events: unknown[] = []

@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { market, spec, type Interval } from '@alltick/core'
 import { annotations, result } from './common.js'
+const keyNote = 'Requires ALLTICK_API_KEY (free at https://alltick.co/register).'
+const liveDescription = (description: string) => description.replace(/\.?$/, '. ') + keyNote
 export function marketData(server: McpServer) {
   const code = z.string().trim().min(1).regex(/\S/).max(80)
   const symbols = z.array(code).min(1).max(spec.limits.symbols)
@@ -14,7 +16,7 @@ export function marketData(server: McpServer) {
     server.registerTool(
       tool,
       {
-        description: spec.endpoints[endpoint].description,
+        description: liveDescription(spec.endpoints[endpoint].description),
         annotations: annotations(true),
         inputSchema: { symbols },
       },
@@ -46,8 +48,9 @@ export function marketData(server: McpServer) {
   server.registerTool(
     'get_klines',
     {
-      description:
+      description: liveDescription(
         'Single uses symbol and optional interval, limit and end. Batch uses items [{code, interval}] for two bars each.',
+      ),
       annotations: annotations(true),
       inputSchema,
     },
@@ -62,7 +65,7 @@ export function marketData(server: McpServer) {
   server.registerTool(
     'get_trading_halts',
     {
-      description: spec.endpoints.halts.description,
+      description: liveDescription(spec.endpoints.halts.description),
       annotations: annotations(true),
       inputSchema: {
         exchange: z.enum(spec.exchanges),

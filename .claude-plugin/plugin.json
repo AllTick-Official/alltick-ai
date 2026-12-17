@@ -1,6 +1,6 @@
 {
   "name": "alltick-market-data",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AllTick market data integration and read-only verification",
   "author": { "name": "AllTick" }
 }

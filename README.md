@@ -37,7 +37,11 @@ Both entry points share the same TypeScript core and machine-readable [API contr
 | **Agent Skill** (`alltick-market-data`) | Writing REST v1 &amp; WebSocket code in coding agents + bounded CLI streaming | `npx skills add AllTick-Official/alltick-ai --skill alltick-market-data` | `≥ 22.20` for `npx skills`; `≥ 22.4` for CLI |
 | **Local MCP Server** (`alltick-mcp-server`) | Calling 10 read-only tools directly inside MCP-compatible AI clients | `npx -y alltick-mcp-server init --client cursor --yes` | `≥ 22.4.0` |
 
-## 1. Install the Agent Skill
+## Quick Start
+
+### Step 1. Install the Agent Skill or Local MCP
+
+#### Option A — Agent Skill (`alltick-market-data`)
 
 Works with Cursor, Claude Code, Codex, Antigravity, Windsurf, GitHub Copilot, Gemini CLI, OpenCode, OpenClaw, Hermes, and 30+ `SKILL.md`-compatible agents:
 
@@ -71,7 +75,7 @@ node scripts/alltick.mjs stream BTCUSDT --channel trade --seconds 4 --max-events
 
 </details>
 
-## 2. Connect Local MCP (stdio)
+#### Option B — Local MCP Server (`alltick-mcp-server`)
 
 Use the built-in initializer from your project root to preview and atomically merge the MCP entry (supports `cursor`, `claude`, `vscode`, `codex`):
 
@@ -79,15 +83,15 @@ Use the built-in initializer from your project root to preview and atomically me
 # 1. Preview the exact diff without modifying files
 npx -y alltick-mcp-server init --client cursor --dry-run
 
-# 2. Write the config atomically (protects existing AllTick entries)
+# 2. Write the config atomically (never overwrites an existing alltick entry)
 npx -y alltick-mcp-server init --client cursor --yes
 ```
 
-Restart your client after writing the config. Cursor, VS Code, and Claude Code configs are project-local; Codex writes to `~/.codex/config.toml`.
+Cursor, VS Code, and Claude Code configs are project-local; Codex writes to `~/.codex/config.toml`.
 
 ### Manual Configuration
 
-Keep environment variable placeholders exactly as shown—never commit a plaintext API key. For offline-only usage (5 setup/diagnostic tools), omit the `env` block.
+Keep environment variable placeholders exactly as shown—never hardcode or commit a plaintext API key into `mcp.json`. For offline-only usage (5 setup/diagnostic tools), omit the `env` block.
 
 <details open>
 <summary><strong>Cursor</strong> · <code>.cursor/mcp.json</code></summary>
@@ -178,6 +182,33 @@ Omit `"env"` for keyless offline tools or to inherit `ALLTICK_API_KEY` from the 
 
 </details>
 
+### Step 2. Get a free API key (optional for offline tools)
+
+All 5 offline tools (API docs, endpoint specs, symbol resolution, static verification, error diagnosis) work immediately with no key.
+
+To unlock live quotes, candles, order books, stock info, trading halts, and WebSocket sampling:
+
+1. Register free at **[alltick.co/register](https://alltick.co/register)** and create an API token in `/dashboard`.
+2. Export `ALLTICK_API_KEY` in your shell profile (`~/.zshrc` or `~/.bashrc`) or your MCP host's secret manager:
+
+```sh
+export ALLTICK_API_KEY="your-api-key"
+```
+
+Never hardcode a plaintext key in a repository `mcp.json`, CLI argument, or chat prompt. Existing setups using `ALLTICK_API_TOKEN` continue to work as fallback.
+
+### Step 3. Restart &amp; verify
+
+Restart your MCP client so it loads the new config and environment variable, then verify:
+
+- **MCP clients**: ask your assistant to call `verify_connection` with `{"live": false}` (offline check) or `{"live": true}` (fetches one live `AAPL.US` quote).
+- **Agent Skill CLI** (from the skill directory):
+
+```sh
+node scripts/alltick.mjs verify --offline   # Offline check (no key required)
+node scripts/alltick.mjs verify             # Live check (uses ALLTICK_API_KEY)
+```
+
 ## MCP Tools, Resource &amp; Prompts
 
 ### Offline Setup &amp; Diagnostics (5 tools · No API Key Required)
@@ -248,7 +279,7 @@ In any client config above, set `"command"` to `"node"` and replace `"args"` wit
 
 Edit [`spec/alltick-api.json`](spec/alltick-api.json) and run `npm run generate` to refresh generated references and LLM files (`dist/alltick-market-data.zip`, `dist/skills.json`, `dist/llms*.txt`). Run `npm run smoke` only with an authorized live `ALLTICK_API_KEY` (consumes API quota).
 
-For releases, align versions across `packages/mcp-server/package.json`, `server.json`, and `.claude-plugin/marketplace.json`, configure npm trusted publishing for `.github/workflows/release.yml`, and push the matching `v*` tag. MCP Registry submission and domain verification are handled separately.
+For releases, align versions across `package.json`, `packages/core/package.json`, `packages/mcp-server/package.json`, `packages/mcp-server/server.json`, `.claude-plugin/marketplace.json`, and `.claude-plugin/plugin.json`, configure npm trusted publishing for `.github/workflows/release.yml`, and push the matching `v*` tag. MCP Registry submission and domain verification are handled separately.
 
 **Further reading**: [MCP Package README](packages/mcp-server/README.md) · [SKILL.md](skills/alltick-market-data/SKILL.md) · [Integration Recipes](skills/alltick-market-data/references/integration-recipes.md) · [Index Catalog](https://alltick.co/indices/instruments)
 

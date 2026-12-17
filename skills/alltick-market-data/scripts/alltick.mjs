@@ -387,6 +387,19 @@ function provenance(source, trace) {
     traceId: typeof trace === "string" ? safeText(trace) : null
   };
 }
+var credentialGuidance = {
+  envVar: "ALLTICK_API_KEY",
+  fallbackEnvVar: "ALLTICK_API_TOKEN",
+  registerUrl: "https://alltick.co/register",
+  nextStep: "Get a free API key at https://alltick.co/register, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), and restart your client."
+};
+function missingCredential(source = alltick_api_default.origin) {
+  return {
+    ...provenance(source),
+    error: "missing_credential",
+    ...credentialGuidance
+  };
+}
 async function request(name, req, items, key) {
   const ep = alltick_api_default.endpoints[name], halt = name === "halts";
   let path = ep.path;
@@ -451,7 +464,7 @@ async function request(name, req, items, key) {
 async function market(name, req = {}) {
   const key = credential();
   if (name === "halts") {
-    if (!key) return { ...provenance(alltick_api_default.origin), error: "missing_credential" };
+    if (!key) return missingCredential();
     return request(name, req, [], key);
   }
   const items = req.items ?? req.symbols?.map((code) => ({ code })) ?? [];
@@ -473,7 +486,7 @@ async function market(name, req = {}) {
     group.push({ ...item, code: resolved.code });
     groups.set(resolved.http, group);
   }
-  if (!key) return { ...provenance(alltick_api_default.origin), error: "missing_credential" };
+  if (!key) return missingCredential();
   for (const group of groups.values()) {
     const result = await request(name, req, group, key);
     if (group.length > 1 && "error" in result && "httpStatus" in result.error && [200, 400].includes(result.error.httpStatus ?? 0) && result.error.reason === "symbol") {
@@ -528,9 +541,7 @@ async function verify(snippet = "", live = true) {
   return {
     configured,
     issues: [...issues],
-    ...!configured ? {
-      nextStep: "Register at https://alltick.co/register and set ALLTICK_API_KEY in the server environment."
-    } : {},
+    ...!configured ? credentialGuidance : {},
     live: live && configured ? await market("quote", { symbols: ["AAPL.US"] }) : null
   };
 }
@@ -539,9 +550,10 @@ async function verify(snippet = "", live = true) {
 import { randomUUID as randomUUID2 } from "node:crypto";
 function stream(symbols, channel = "trade", seconds = 5, maxEvents = 10) {
   const key = credential(), list = symbols.map(resolveSymbol), cmd = alltick_api_default.ws.commands;
-  if (!key || !list.length || list.length > alltick_api_default.limits.symbols || list.some((i) => i.ws !== list[0].ws) || !["trade", "depth"].includes(channel) || !Number.isInteger(seconds) || seconds < 1 || seconds > alltick_api_default.limits.streamSeconds || !Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > alltick_api_default.limits.maxEvents)
+  if (!list.length || list.length > alltick_api_default.limits.symbols || list.some((i) => i.ws !== list[0].ws) || !["trade", "depth"].includes(channel) || !Number.isInteger(seconds) || seconds < 1 || seconds > alltick_api_default.limits.streamSeconds || !Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > alltick_api_default.limits.maxEvents)
     throw new Error("invalid_stream");
   const source = alltick_api_default.origin.replace("https:", "wss:") + "/" + list[0].ws;
+  if (!key) return Promise.resolve(missingCredential(source));
   return new Promise((resolve) => {
     const socket = new WebSocket(source + "?token=" + encodeURIComponent(key));
     const events = [];
@@ -631,6 +643,12 @@ async function run() {
   if (v.help || !cmd)
     return {
       choices,
+      auth: {
+        envVar: "ALLTICK_API_KEY",
+        fallbackEnvVar: "ALLTICK_API_TOKEN",
+        registerUrl: "https://alltick.co/register",
+        offlineCommands: ["verify --offline", "resolve"]
+      },
       usage: "alltick.mjs verify [--offline] | resolve SYMBOL... | quote SYMBOL... | kline CODE [--interval 1d --limit 50 --end 0] | batch-kline CODE:1d,CODE:1h | depth SYMBOL... | stock-info SYMBOL... | halts [--exchange nasdaq --page 1 --size 10] | stream SYMBOL... [--channel trade --seconds 5 --max-events 10]"
     };
   for (const name of Object.keys(choices)) validateChoice(name, v[name]);

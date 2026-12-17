@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { verify, resolveSymbol, market, spec, diagnose, lookup, search } from '@alltick/core'
+import { verify, resolveSymbol, market, stream, spec, diagnose, lookup, search } from '@alltick/core'
 
 delete process.env.ALLTICK_API_KEY
 delete process.env.ALLTICK_API_TOKEN
@@ -266,7 +266,55 @@ test('marketplace and plugin agree on a single valid skill path', () => {
   const entry = JSON.parse(readFileSync('.claude-plugin/marketplace.json')).plugins[0]
   const plugin = JSON.parse(readFileSync('.claude-plugin/plugin.json'))
   assert.equal(entry.name, plugin.name)
+  assert.equal(entry.version, plugin.version)
   assert.notEqual(entry.strict, false)
   assert.deepEqual(entry.skills, ['./skills/alltick-market-data'])
   assert.match(readFileSync(entry.skills[0] + '/SKILL.md', 'utf8'), /^name: alltick-market-data$/m)
+})
+test('missing_credential returns actionable onboarding fields across core, stream and bundled CLI', async () => {
+  delete process.env.ALLTICK_API_KEY
+  delete process.env.ALLTICK_API_TOKEN
+  const checks = [
+    await market('quote', { symbols: ['AAPL.US'] }),
+    await market('kline', { symbols: ['EURUSD'], interval: '1h', limit: 3 }),
+    await market('batch-kline', { items: [{ code: 'AAPL.US', interval: '1d' }] }),
+    await market('depth', { symbols: ['AAPL.US'] }),
+    await market('stock-info', { symbols: ['700.HK'] }),
+    await market('halts', { exchange: 'nasdaq', page: 1, size: 2 }),
+    await stream(['BTCUSDT'], 'trade', 2, 1),
+  ]
+  for (const res of checks) {
+    assert.equal(res.error, 'missing_credential')
+    assert.equal(res.envVar, 'ALLTICK_API_KEY')
+    assert.equal(res.fallbackEnvVar, 'ALLTICK_API_TOKEN')
+    assert.equal(res.registerUrl, 'https://alltick.co/register')
+    assert.match(res.nextStep, /https:\/\/alltick\.co\/register/)
+    assert.match(res.nextStep, /ALLTICK_API_KEY/)
+  }
+  for (const args of [
+    ['quote', 'AAPL.US'],
+    ['halts', '--exchange', 'nasdaq', '--page', '1', '--size', '2'],
+    ['stream', 'BTCUSDT', '--seconds', '2', '--max-events', '1'],
+  ]) {
+    const r = spawnSync(process.execPath, ['skills/alltick-market-data/scripts/alltick.mjs', ...args], {
+      encoding: 'utf8',
+      env: {},
+    })
+    assert.equal(r.status, 1, args.join(' '))
+    const parsed = JSON.parse(r.stdout)
+    assert.equal(parsed.error, 'missing_credential')
+    assert.equal(parsed.envVar, 'ALLTICK_API_KEY')
+    assert.equal(parsed.fallbackEnvVar, 'ALLTICK_API_TOKEN')
+    assert.equal(parsed.registerUrl, 'https://alltick.co/register')
+    assert.match(parsed.nextStep, /https:\/\/alltick\.co\/register/)
+    assert.match(parsed.nextStep, /ALLTICK_API_KEY/)
+  }
+  const help = spawnSync(process.execPath, ['skills/alltick-market-data/scripts/alltick.mjs', '--help'], {
+    encoding: 'utf8',
+    env: {},
+  })
+  assert.equal(help.status, 0)
+  const parsedHelp = JSON.parse(help.stdout)
+  assert.equal(parsedHelp.auth.envVar, 'ALLTICK_API_KEY')
+  assert.equal(parsedHelp.auth.registerUrl, 'https://alltick.co/register')
 })

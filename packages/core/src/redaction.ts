@@ -1,5 +1,11 @@
+/** 未展开的客户端环境变量占位符（如 `${env:ALLTICK_API_KEY}`）不能视为有效密钥。 */
+function usableSecret(raw?: string) {
+  const value = raw?.trim()
+  if (!value || /^\$\{.+\}$/.test(value)) return undefined
+  return value
+}
 export function credential() {
-  return process.env.ALLTICK_API_KEY?.trim() || process.env.ALLTICK_API_TOKEN?.trim()
+  return usableSecret(process.env.ALLTICK_API_KEY) || usableSecret(process.env.ALLTICK_API_TOKEN)
 }
 // SSE 返回 haltPeriod，NYSE 和 Nasdaq 返回交易所及复牌时间，Nasdaq 另有暂停阈值。
 const fields = new Set(

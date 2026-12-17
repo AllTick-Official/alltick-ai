@@ -79,8 +79,9 @@ export const credentialGuidance = {
   envVar: 'ALLTICK_API_KEY',
   fallbackEnvVar: 'ALLTICK_API_TOKEN',
   registerUrl: 'https://alltick.co/register',
+  dashboardUrl: 'https://alltick.co/dashboard',
   nextStep:
-    'Get a free API key at https://alltick.co/register, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), and restart your client.',
+    'Register for free at https://alltick.co/register, copy your API Token from https://alltick.co/dashboard, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), restart your client, then run verify_connection with live: true.',
 } as const
 export function missingCredential(source: string = spec.origin) {
   return {

@@ -14,8 +14,9 @@ export class InitError extends Error {}
 function nextSteps(client: string, written: boolean) {
   const steps = [
     ...(written ? [] : ['Write this config: npx -y alltick-mcp-server init --client ' + client + ' --yes']),
-    'Restart your client — the 5 offline tools (docs, symbol routing, diagnostics) work immediately with no API key.',
-    'For live market data: get a free key at https://alltick.co/register, set ALLTICK_API_KEY in your environment (e.g. export ALLTICK_API_KEY="your-key" in ~/.zshrc or ~/.bashrc, or use your host secret manager — never commit plaintext keys), then restart your client.',
+    'Restart your client — the 5 offline tools work immediately with no key (try resolve_symbol("Tencent")).',
+    'For live market data: register free at https://alltick.co/register, copy your API Token from https://alltick.co/dashboard, and set ALLTICK_API_KEY safely (macOS/Linux: export ALLTICK_API_KEY="your-key" in ~/.zshrc or ~/.bashrc; Windows PowerShell: [Environment]::SetEnvironmentVariable("ALLTICK_API_KEY", "your-key", "User"); on macOS, launch GUI editors from a terminal or use your host secret manager — never commit plaintext keys).',
+    'Restart your client and run verify_connection with live: true to confirm connectivity.',
   ]
   return '\nNext steps:\n' + steps.map((step, i) => `  ${i + 1}. ${step}`).join('\n')
 }
@@ -31,7 +32,7 @@ export function init(client: string, yes = false) {
   let next: string, addition: string
   if (client === 'codex') {
     addition =
-      '[mcp_servers.alltick]\ncommand = "npx"\nargs = ["-y", "alltick-mcp-server"]\nenv_vars = ["ALLTICK_API_KEY"]\n'
+      '[mcp_servers.alltick]\ncommand = "npx"\nargs = ["-y", "alltick-mcp-server"]\nenv_vars = ["ALLTICK_API_KEY", "ALLTICK_API_TOKEN"]\n'
     next = old + '\n' + addition
     try {
       const servers = toml(old).mcp_servers

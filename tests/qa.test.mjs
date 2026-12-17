@@ -318,3 +318,22 @@ test('missing_credential returns actionable onboarding fields across core, strea
   assert.equal(parsedHelp.auth.envVar, 'ALLTICK_API_KEY')
   assert.equal(parsedHelp.auth.registerUrl, 'https://alltick.co/register')
 })
+test('unexpanded client env placeholders do not count as credentials and fall back to ALLTICK_API_TOKEN', async (t) => {
+  t.after(() => {
+    delete process.env.ALLTICK_API_KEY
+    delete process.env.ALLTICK_API_TOKEN
+  })
+  process.env.ALLTICK_API_KEY = '${env:ALLTICK_API_KEY}'
+  delete process.env.ALLTICK_API_TOKEN
+  const offline = await verify('', false)
+  assert.equal(offline.configured, false)
+  assert.equal(offline.registerUrl, 'https://alltick.co/register')
+  const missing = await market('quote', { symbols: ['AAPL.US'] })
+  assert.equal(missing.error, 'missing_credential')
+  assert.equal(missing.dashboardUrl, 'https://alltick.co/dashboard')
+
+  process.env.ALLTICK_API_KEY = '${ALLTICK_API_KEY:-}'
+  process.env.ALLTICK_API_TOKEN = 'fallback-real-token'
+  const withFallback = await verify('', false)
+  assert.equal(withFallback.configured, true)
+})

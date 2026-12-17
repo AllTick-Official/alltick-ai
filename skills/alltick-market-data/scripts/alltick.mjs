@@ -254,8 +254,13 @@ function resolveSymbol(input) {
 }
 
 // packages/core/src/redaction.ts
+function usableSecret(raw) {
+  const value = raw?.trim();
+  if (!value || /^\$\{.+\}$/.test(value)) return void 0;
+  return value;
+}
 function credential() {
-  return process.env.ALLTICK_API_KEY?.trim() || process.env.ALLTICK_API_TOKEN?.trim();
+  return usableSecret(process.env.ALLTICK_API_KEY) || usableSecret(process.env.ALLTICK_API_TOKEN);
 }
 var fields = new Set(
   "code seq tick_time price volume turnover trade_direction bids asks kline_data kline_type timestamp open_price close_price high_price low_price board bps circulating_shares currency dividend_yield eps eps_ttm exchange hk_shares lot_size name_cn name_en name_hk symbol total_shares symbolName haltDate haltTime haltDateTime haltPeriod sourceExchange haltReason pauseThresholdPrice resumeDate resumeTime resumeDateTime publishDate".split(
@@ -391,7 +396,8 @@ var credentialGuidance = {
   envVar: "ALLTICK_API_KEY",
   fallbackEnvVar: "ALLTICK_API_TOKEN",
   registerUrl: "https://alltick.co/register",
-  nextStep: "Get a free API key at https://alltick.co/register, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), and restart your client."
+  dashboardUrl: "https://alltick.co/dashboard",
+  nextStep: "Register for free at https://alltick.co/register, copy your API Token from https://alltick.co/dashboard, set ALLTICK_API_KEY in your shell or MCP host secret store (never paste it into prompts or committed config files), restart your client, then run verify_connection with live: true."
 };
 function missingCredential(source = alltick_api_default.origin) {
   return {

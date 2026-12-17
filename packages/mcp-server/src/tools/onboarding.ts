@@ -33,7 +33,8 @@ export function onboarding(server: McpServer) {
   server.registerTool(
     'verify_connection',
     {
-      description: 'Check sanitized code and optionally fetch one AAPL.US quote when configured.',
+      description:
+        'Check sanitized code offline (live: false, no key needed) or verify one live AAPL.US quote (live: true, requires ALLTICK_API_KEY).',
       annotations: annotations(true),
       inputSchema: { snippet: z.string().max(16000).optional(), live: z.boolean().default(false) },
     },
